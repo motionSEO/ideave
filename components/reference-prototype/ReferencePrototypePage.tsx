@@ -57,6 +57,7 @@ import { ExploreReferenceGrid } from "@/components/reference-prototype/ExploreRe
 import { ReferenceCard } from "@/components/reference-prototype/ReferenceCard";
 import {
   collectCatalogSearchHashtags,
+  collectRecentViewHashtags,
   composeVisualRelatedSearchQuery,
   extractDesignKeywords,
   extractDesignKeywordsFromText,
@@ -146,10 +147,11 @@ const INDEX_TAB_PX = 36;
 // 인덱스 패널(프로젝트·캔버스)이 오른쪽에서 밀려 나오고 들어가는 시간. 탭과 패널이 같은 값으로 움직여 붙어 다닌다.
 const SIDE_PANEL_SLIDE_MS = 320;
 const SIDE_PANEL_SLIDE_CLASS = "duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)]";
-// 탐색 그리드: 카드 240px, 간격 40px, 섹션 좌우 패딩(px-8) 64px. 캔버스를 넓혀도 최소 2칸은 남긴다.
+// 탐색 그리드: 카드 최소 240px, 간격 40px, 섹션 좌우 패딩 = 왼쪽 40 + 오른쪽(40 + 인덱스 탭 36) = 116px.
+// 캔버스를 넓혀도 최소 2칸은 남긴다.
 const EXPLORE_CARD_PX = 240;
 const EXPLORE_GAP_PX = 40;
-const EXPLORE_SECTION_PAD_PX = 64;
+const EXPLORE_SECTION_PAD_PX = 40 + 40 + 36;
 const EXPLORE_MIN_COLUMNS = 2;
 const EXPLORE_MAX_COLUMNS = 5;
 const EXPLORE_MIN_WIDTH_PX =
@@ -306,15 +308,22 @@ function clampBoardKeywordBubbleStyle(
 
   return { left, top, transform };
 }
-/** 헤더+검색 sticky 블록 아래까지는 필터를 항상 표시 */
-const FILTER_NAV_DELTA_MIN = 2;
-const FILTER_NAV_HIDE_DISTANCE = 14;
-const FILTER_NAV_REVEAL_DISTANCE = 10;
-const FILTER_NAV_TOGGLE_COOLDOWN_MS = 400;
 const DETAIL_RELATED_IMAGE_LIMIT = 32;
 const DETAIL_RELATED_TEXT_ENTRY_LIMIT = 32;
 const DETAIL_RELATED_TAG_LABEL_LIMIT = 20;
 const SEARCH_HASHTAG_LIMIT = 8;
+/** 최근 상세로 연 이미지 레퍼런스 id(최신이 앞). 검색 해시태그 추천에 쓴다. 이 브라우저에만 저장. */
+const RECENT_VIEWED_KEY = "ideave.recentViewed";
+const RECENT_VIEWED_LIMIT = 12;
+
+function readRecentViewedIds(): string[] {
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(RECENT_VIEWED_KEY) ?? "[]");
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string").slice(0, RECENT_VIEWED_LIMIT) : [];
+  } catch {
+    return [];
+  }
+}
 
 function parseItemAspectRatio(item: ReferenceItem): number | null {
   if (item.type !== "image") {
@@ -1558,6 +1567,8 @@ export function ReferencePrototypePage() {
   const [searchSuggestions, setSearchSuggestions] = useState<string[]>([]);
   const [searchSuggestionsLoading, setSearchSuggestionsLoading] = useState(false);
   const [searchSuggestionsOpen, setSearchSuggestionsOpen] = useState(false);
+  // 최근 본 레퍼런스(해시태그 추천용). 처음 그릴 때는 비워 두고, 화면이 뜬 뒤 브라우저 저장값을 읽는다.
+  const recentViewedIdsRef = useRef<string[] | null>(null);
   const searchFocusLockRef = useRef(false);
   const searchSuggestionsCacheRef = useRef<Map<string, string[]>>(new Map());
   const searchInputRef = useRef<HTMLDivElement | null>(null);
@@ -1626,7 +1637,6 @@ export function ReferencePrototypePage() {
   const filterNavLastScrollYRef = useRef(0);
   const filterNavScrollDownAccumRef = useRef(0);
   const filterNavScrollUpAccumRef = useRef(0);
-  const filterNavLastToggleAtRef = useRef(0);
   const filterNavVisibleRef = useRef(true);
   const searchEpochRef = useRef(0);
   const idRef = useRef(0);
@@ -1637,6 +1647,8 @@ export function ReferencePrototypePage() {
     starts: Map<string, { x: number; y: number; width: number; height: number }>;
   } | null>(null);
   const [filterNavHidden, setFilterNavHidden] = useState(false);
+  // 레퍼런스가 상단 띠(검색·필터) 밑으로 스크롤돼 들어가 있는지. 그때만 띠 아래에 그림자를 깐다.
+  const [chromeOverContent, setChromeOverContent] = useState(false);
   const [textDetail, setTextDetail] = useState<TextDetailState | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
   const [driveCatalogReady, setDriveCatalogReady] = useState(false);
@@ -1775,6 +1787,22 @@ export function ReferencePrototypePage() {
   const selectedTextItem =
     selectedItem?.type === "text" && selectedItem.textLabel ? selectedItem : null;
 
+  // 이미지 레퍼런스를 상세로 열 때마다 '최근 본 것' 맨 앞에 기록한다(검색 해시태그 추천에 쓴다).
+  const selectedImageId = selectedImageItem?.id ?? null;
+  useEffect(() => {
+    if (!selectedImageId) {
+      return;
+    }
+    const previous = recentViewedIdsRef.current ?? readRecentViewedIds();
+    const next = [selectedImageId, ...previous.filter((id) => id !== selectedImageId)].slice(0, RECENT_VIEWED_LIMIT);
+    recentViewedIdsRef.current = next;
+    try {
+      window.localStorage.setItem(RECENT_VIEWED_KEY, JSON.stringify(next));
+    } catch {
+      // 저장 불가 — 이번 방문 동안만 기억
+    }
+  }, [selectedImageId]);
+
   const scrollToExploreAnchor = useCallback((anchor: HTMLElement | null) => {
     filterNavVisibleRef.current = true;
     filterNavScrollDownAccumRef.current = 0;
@@ -1817,64 +1845,20 @@ export function ReferencePrototypePage() {
     scrollToExploreAnchor(detailAnchorRef.current ?? exploreTopRef.current);
   }, [scrollToExploreAnchor]);
 
+  // 필터 줄(전체/이미지/텍스트)은 스크롤 방향과 상관없이 항상 보인다(접혔다 열렸다 하면 정신없어서).
   useEffect(() => {
-    filterNavLastScrollYRef.current = window.scrollY;
-    filterNavVisibleRef.current = true;
-
-    const setFilterNavVisible = (visible: boolean) => {
-      if (filterNavVisibleRef.current === visible) {
-        return;
-      }
-      filterNavVisibleRef.current = visible;
-      filterNavLastToggleAtRef.current = performance.now();
-      filterNavScrollDownAccumRef.current = 0;
-      filterNavScrollUpAccumRef.current = 0;
-      setFilterNavHidden(!visible);
+    // 맨 위(첫 줄 카드가 띠 아래 여백에 있을 때)에서는 그림자 없이, 조금이라도 내려가면 그림자를 켠다.
+    const update = () => setChromeOverContent(window.scrollY > 4);
+    // 새로고침으로 중간 위치에서 시작한 경우도 첫 프레임에 맞춘다.
+    const frame = window.requestAnimationFrame(update);
+    window.addEventListener("scroll", update, { passive: true });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", update);
     };
-
-    const onScroll = () => {
-      const currentY = window.scrollY;
-      const delta = currentY - filterNavLastScrollYRef.current;
-      filterNavLastScrollYRef.current = currentY;
-
-      if (performance.now() - filterNavLastToggleAtRef.current < FILTER_NAV_TOGGLE_COOLDOWN_MS) {
-        return;
-      }
-
-      if (Math.abs(delta) < FILTER_NAV_DELTA_MIN) {
-        return;
-      }
-
-      // 아래로 내리며 레퍼런스를 훑을 때는 필터 바를 보여 주고, 위로 올릴 때는 숨겨
-      // 다시 보는 위쪽 이미지를 가리지 않게 한다(사용자 요청). 맨 위로 올라와도 숨긴 상태를 유지해
-      // 첫 줄 이미지 윗부분이 가려지지 않는다.
-      if (filterNavVisibleRef.current) {
-        if (delta < 0) {
-          filterNavScrollUpAccumRef.current += -delta;
-          if (filterNavScrollUpAccumRef.current >= FILTER_NAV_HIDE_DISTANCE) {
-            setFilterNavVisible(false);
-          }
-        } else {
-          filterNavScrollUpAccumRef.current = 0;
-        }
-        return;
-      }
-
-      if (delta > 0) {
-        filterNavScrollDownAccumRef.current += delta;
-        if (filterNavScrollDownAccumRef.current >= FILTER_NAV_REVEAL_DISTANCE) {
-          setFilterNavVisible(true);
-        }
-      } else {
-        filterNavScrollDownAccumRef.current = 0;
-      }
-    };
-
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const fetchTextDetail = useCallback(async (label: string, category?: ExploreTextEntry["category"]) => {
+  const fetchTextDetail =useCallback(async (label: string, category?: ExploreTextEntry["category"]) => {
     setTextDetail({
       label,
       category,
@@ -2392,7 +2376,9 @@ export function ReferencePrototypePage() {
       return;
     }
 
-    const cacheKey = `${project ? `${project.name}\x1f${project.goal}` : "home"}\x1f${driveItems.length}\x1f${uploadedItems.length}`;
+    const recentIds = recentViewedIdsRef.current ?? readRecentViewedIds();
+    recentViewedIdsRef.current = recentIds;
+    const cacheKey = `${project ? `${project.name}\x1f${project.goal}` : "home"}\x1f${driveItems.length}\x1f${uploadedItems.length}\x1f${recentIds.join(",")}`;
     const cached = searchSuggestionsCacheRef.current.get(cacheKey);
     if (cached) {
       setSearchSuggestions(cached);
@@ -2403,11 +2389,19 @@ export function ReferencePrototypePage() {
     setSearchSuggestionsLoading(true);
 
     const collected = mergeReferenceItemsById(uploadedItems, driveItems);
-    const boostTerms = project ? termsFromProjectContext(project.name, project.goal) : [];
-    const list = collectCatalogSearchHashtags(collected, {
-      limit: SEARCH_HASHTAG_LIMIT,
-      boostTerms,
+    const byId = new Map(collected.map((item) => [item.id, item]));
+    const recentItems = recentIds.flatMap((id) => {
+      const item = byId.get(id);
+      return item ? [item] : [];
     });
+    // 최근 본 레퍼런스가 있으면 그 스타일·무드 위주로, 없으면 프로젝트 키워드를 얹은 전체 빈도순으로.
+    const list =
+      recentItems.length > 0
+        ? collectRecentViewHashtags(recentItems, collected, { limit: SEARCH_HASHTAG_LIMIT })
+        : collectCatalogSearchHashtags(collected, {
+            limit: SEARCH_HASHTAG_LIMIT,
+            boostTerms: project ? termsFromProjectContext(project.name, project.goal) : [],
+          });
 
     searchSuggestionsCacheRef.current.set(cacheKey, list);
     setSearchSuggestions(list);
@@ -5045,6 +5039,18 @@ export function ReferencePrototypePage() {
         : boardOpen
           ? "board"
           : "fixed";
+  // 흰 검색·필터 띠가 오른쪽 패널의 그림자를 덮어 위쪽에서 그림자가 끊겨 보인다.
+  // 띠 오른쪽 끝(=패널 왼쪽 끝)에 패널과 같은 그림자를 한 번 더 드리운다. 위아래로 64px씩 늘인 뒤
+  // 띠 높이만큼만 잘라(clip-path), 띠와 필터 줄 두 조각이 이음매 없이 이어지게 한다.
+  const sidePanelShadowCaster =
+    projectModalOpen || boardShown ? (
+      <span
+        aria-hidden
+        className={`pointer-events-none absolute -bottom-16 -top-16 left-full w-16 shadow-[-12px_0_32px_rgba(0,0,0,0.08)] [clip-path:inset(64px_0_64px_-80px)] ${
+          projectModalOpen ? "" : "hidden lg:block"
+        }`}
+      />
+    ) : null;
   const indexTabs = (
     <>
     <IndexTab
@@ -5232,7 +5238,8 @@ export function ReferencePrototypePage() {
                 : ""
           }`}
         >
-          <div className="box-border px-10 pt-4 pb-3">
+          {sidePanelShadowCaster}
+          <div className="box-border px-10 pt-4 pb-1.5">
             <div className="flex w-full items-center gap-[85px]">
               <div ref={searchInputPlaceholderRef} className="min-w-0 flex-1">
                 <div
@@ -5255,7 +5262,7 @@ export function ReferencePrototypePage() {
                         }
                       }}
                       className="min-w-0 flex-1 bg-transparent text-[14px] font-medium text-[#222222] outline-none placeholder:text-[#848484]"
-                      placeholder="해시태그 또는 키워드 검색"
+                      placeholder="검색"
                       tabIndex={searchSuggestionsOpen ? -1 : 0}
                     />
                     <button
@@ -5281,6 +5288,16 @@ export function ReferencePrototypePage() {
             // 검색 띠 안에 있어 폭은 띠를 그대로 따른다(패널이 열리면 함께 좁아짐).
             className="absolute left-0 top-full z-10 w-full bg-[#FFFFFF]"
           >
+            {sidePanelShadowCaster}
+            {/* 상단 띠 중 가장 아래에 보이는 줄 밑의 그림자. 필터 줄이 보이면 그 아래, 필터 줄이 접히면(높이 0)
+                자연히 검색창 줄 바로 아래로 올라간다. 레퍼런스가 띠 밑으로 들어가 있을 때만 보인다. */}
+            <span
+              aria-hidden
+              data-chrome-shadow
+              className={`pointer-events-none absolute inset-x-0 top-full h-4 bg-[linear-gradient(to_bottom,rgba(0,0,0,0.08),rgba(0,0,0,0))] transition-opacity duration-200 ${
+                chromeOverContent ? "opacity-100" : "opacity-0"
+              }`}
+            />
             {/* 상세 화면에서는 같은 필터가 추천 레퍼런스 바로 위에 표시된다. */}
             {!isDetailExplore ? (
               <div
@@ -5293,7 +5310,7 @@ export function ReferencePrototypePage() {
                 }`}
                 aria-hidden={filterNavHidden}
               >
-                {renderExploreFilterNav("border-t border-[#E5E5E5] px-10 py-3")}
+                {renderExploreFilterNav("px-10 pt-1.5 pb-3")}
               </div>
             ) : null}
             {isDetailExplore ? (
@@ -5342,7 +5359,7 @@ export function ReferencePrototypePage() {
                       }
                     }}
                     className="min-w-0 flex-1 bg-transparent text-[14px] font-medium text-[#222222] outline-none placeholder:text-[#848484]"
-                    placeholder="해시태그 또는 키워드 검색"
+                    placeholder="검색"
                   />
                   <button
                     type="button"
@@ -5400,7 +5417,13 @@ export function ReferencePrototypePage() {
         className={`grid min-h-[calc(100vh-9rem)] ${boardOpen ? "lg:min-h-[calc(100vh-7rem)] lg:grid-cols-[1fr_var(--board-w)]" : "grid-cols-1"}`}
       >
         <section
-          className={`min-w-0 pb-6 pl-8 ${boardOpen ? "pr-[calc(2rem+var(--index-tab-w))] lg:pr-8" : "pr-[calc(2rem+var(--index-tab-w))]"}`}
+          // 왼쪽 여백 40px(검색창 왼쪽 끝과 같은 줄). 오른쪽도 인덱스 탭에서 똑같이 40px 띄운다.
+          // 프로젝트 패널(화면 위에 떠 있는 고정 창)이 열리면, 캔버스처럼 그리드가 패널 왼쪽까지로 좁아져 다시 정렬된다.
+          className={`min-w-0 pb-6 pl-10 ${
+            projectModalOpen
+              ? "pr-[calc(min(400px,100vw-3rem)+2.5rem+var(--index-tab-w))]"
+              : "pr-[calc(2.5rem+var(--index-tab-w))]"
+          }`}
           style={{ paddingTop: isDetailExplore ? Math.max(24, detailChromePad + 12) : EXPLORE_HOME_TOP_PAD_PX }}
         >
           <div

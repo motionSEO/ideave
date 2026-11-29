@@ -71,7 +71,8 @@ function WovenStack({ thumbs }: { thumbs: string[] }) {
 }
 
 const UPPER_KEYWORD_FALLBACKS = ["구도", "색채", "리듬", "공간", "질감", "형태", "무드", "밸런스"];
-const IDEAVE_EXPLORE_CARD_SIZE_CLASS = "h-[240px] w-[240px]";
+// 그리드 열 너비를 그대로 따르는 정사각형(열이 넓어지면 카드도 커진다).
+const IDEAVE_EXPLORE_CARD_SIZE_CLASS = "aspect-square w-full";
 const IDEAVE_EXPLORE_IMAGE_CARD_SHADOW_CLASS = "shadow-[0_4px_10px_0_rgba(0,0,0,0.10)]";
 const IDEAVE_EXPLORE_IMAGE_CARD_SHADOW_STYLE: CSSProperties = {
   boxShadow: "0 4px 10px 0 rgba(0, 0, 0, 0.10)",
@@ -331,7 +332,7 @@ function FlippableImageCard({
 
   return (
     <article
-      className={isIdeave ? "w-[240px] cursor-pointer overflow-visible" : "mb-3 cursor-pointer break-inside-avoid"}
+      className={isIdeave ? "w-full cursor-pointer overflow-visible" : "mb-3 cursor-pointer break-inside-avoid"}
       role={onClick && !flipped ? "button" : undefined}
       onClick={flipped ? undefined : onClick}
       draggable={draggable && !flipped}
@@ -428,7 +429,7 @@ export function ReferenceCard({
   }
 
   if (item.imageUrl) {
-    // 그리드 카드는 240px라 Drive 원본(수 MB) 대신 긴 변 480px 사본을 쓰고, 화면 가까이 올 때만 불러온다.
+    // 그리드 카드는 240~300px 정도라 Drive 원본(수 MB) 대신 긴 변 480px 사본을 쓰고, 화면 가까이 올 때만 불러온다.
     const cardSrc =
       item.imageUrl.startsWith("/api/drive/file/") && !item.imageUrl.includes("?")
         ? `${item.imageUrl}?size=card`

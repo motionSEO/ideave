@@ -1031,6 +1031,74 @@ function isCollectedCatalogItem(item: ReferenceItem): boolean {
   return item.source === "google-drive" || item.source === "upload";
 }
 
+/** 레퍼런스 한 장에 붙은 시각(색·무드·스타일) 키워드를 해시태그 후보로(한 장 안에서는 중복 없이). */
+function visualHashtagTermsOf(item: ReferenceItem): Array<{ key: string; label: string }> {
+  if (item.type === "text" || !isCollectedCatalogItem(item)) {
+    return [];
+  }
+  const terms = [...extractVisualKeywords(item, "", 12), ...(item.tags ?? [])];
+  const out: Array<{ key: string; label: string }> = [];
+  const seen = new Set<string>();
+  for (const term of terms) {
+    const normalized = normalizeKeyword(term);
+    if (!normalized || isIgnoredRelatedTerm(normalized) || isGenericExploreTextLabel(normalized)) {
+      continue;
+    }
+    if (!visualAxisForTerm(normalized)) {
+      continue;
+    }
+    const label = preferKoreanDesignLabel(normalized);
+    const key = keywordKey(label);
+    if (!key || seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    out.push({ key, label });
+  }
+  return out;
+}
+
+/**
+ * 최근 본 레퍼런스의 스타일·무드 키워드로 검색 해시태그를 추천한다.
+ * 최근 것일수록 무게를 더 주고, 최근 본 것과 시각적으로 비슷한 레퍼런스의 키워드도 조금 섞어
+ * 본 것 그대로가 아닌 '관련 키워드'까지 넓힌다. 모자라면 전체 수집 목록의 빈도순 해시태그로 채운다.
+ */
+export function collectRecentViewHashtags(
+  recentItems: ReferenceItem[],
+  catalog: ReferenceItem[],
+  options?: { limit?: number },
+): string[] {
+  const limit = options?.limit ?? 8;
+  const scores = new Map<string, { label: string; score: number }>();
+  const add = (item: ReferenceItem, weight: number) => {
+    for (const { key, label } of visualHashtagTermsOf(item)) {
+      const current = scores.get(key) ?? { label, score: 0 };
+      current.score += weight;
+      scores.set(key, current);
+    }
+  };
+  recentItems.forEach((item, index) => {
+    // 가장 최근 1, 그다음 0.77, 0.63 … 처럼 천천히 줄어든다.
+    add(item, 1 / (1 + index * 0.3));
+  });
+  // 최근 3장과 비슷한 레퍼런스(시각 태그가 겹치는 것)의 키워드로 관련어를 넓힌다.
+  for (const item of recentItems.slice(0, 3)) {
+    for (const related of rankCatalogRelatedImages(item, catalog, 6, { requireOverlap: true })) {
+      add(related, 0.3);
+    }
+  }
+  const picked = [...scores.values()]
+    .sort((left, right) => right.score - left.score || left.label.localeCompare(right.label, "ko"))
+    .slice(0, limit)
+    .map((entry) => `#${entry.label.replace(/^#/, "")}`);
+  if (picked.length >= limit) {
+    return picked;
+  }
+  const have = new Set(picked);
+  const fill = collectCatalogSearchHashtags(catalog, { limit: limit * 2 }).filter((tag) => !have.has(tag));
+  return [...picked, ...fill].slice(0, limit);
+}
+
 /** 수집 DB(Drive/업로드) 레퍼런스에 실제로 붙은 시각 키워드를 빈도순 해시태그로 만든다. */
 export function collectCatalogSearchHashtags(
   items: ReferenceItem[],
@@ -1041,28 +1109,7 @@ export function collectCatalogSearchHashtags(
   const counts = new Map<string, { label: string; count: number; boost: number }>();
 
   for (const item of items) {
-    if (item.type === "text" || !isCollectedCatalogItem(item)) {
-      continue;
-    }
-    const terms = [
-      ...extractVisualKeywords(item, "", 12),
-      ...(item.tags ?? []),
-    ];
-    const seenInItem = new Set<string>();
-    for (const term of terms) {
-      const normalized = normalizeKeyword(term);
-      if (!normalized || isIgnoredRelatedTerm(normalized) || isGenericExploreTextLabel(normalized)) {
-        continue;
-      }
-      if (!visualAxisForTerm(normalized)) {
-        continue;
-      }
-      const label = preferKoreanDesignLabel(normalized);
-      const key = keywordKey(label);
-      if (!key || seenInItem.has(key)) {
-        continue;
-      }
-      seenInItem.add(key);
+    for (const { key, label } of visualHashtagTermsOf(item)) {
       const current = counts.get(key) ?? { label, count: 0, boost: 0 };
       current.count += 1;
       counts.set(key, current);
