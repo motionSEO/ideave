@@ -26,6 +26,7 @@ import {
 } from "@/components/reference-prototype/exploreGrid";
 import { IdeaveLogo } from "@/components/reference-prototype/IdeaveLogo";
 import { ProfileMenu } from "@/components/reference-prototype/ProfileMenu";
+import { MyPage } from "@/components/reference-prototype/MyPage";
 import { BoardCanvasCard, type BoardCanvasItem } from "@/components/reference-prototype/BoardCanvasCard";
 import {
   BOARD_TEXT_FONT_SIZE,
@@ -39,6 +40,7 @@ import {
   EraserSettingsPopover,
   PenIcon,
   PenSettingsPopover,
+  penCursorCss,
 } from "@/components/reference-prototype/BoardPenTool";
 import {
   DEFAULT_BOARD_ERASER_SIZE,
@@ -143,6 +145,8 @@ const BOARD_PANEL_WIDTH_STORAGE_KEY = "ideave.boardPanelWidth";
 // 홈 그리드 위 여백: 상단 바 아래 전체/이미지/텍스트 필터 줄(약 57px)이 떠 있을 때도 첫 줄 이미지를 가리지 않고,
 // 필터 줄이 숨은 맨 위 상태에선 상단 바와 이미지 사이가 넉넉히 떨어져 보이게 한다.
 const EXPLORE_HOME_TOP_PAD_PX = 80;
+/** 마이페이지는 필터 줄이 없어 검색 띠 바로 아래에서 시작한다. */
+const MY_PAGE_TOP_PAD_PX = 28;
 const INDEX_TAB_PX = 36;
 // 인덱스 패널(프로젝트·캔버스)이 오른쪽에서 밀려 나오고 들어가는 시간. 탭과 패널이 같은 값으로 움직여 붙어 다닌다.
 const SIDE_PANEL_SLIDE_MS = 320;
@@ -1551,6 +1555,8 @@ export function ReferencePrototypePage() {
   const projectPanelMounted = useStaysOnFor(projectModalOpen, SIDE_PANEL_SLIDE_MS);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [project, setProject] = useState<ProjectContext | null>(null);
+  /** 오른쪽 위 프로필 아이콘으로 여는 마이페이지(탐색 그리드 자리에 대신 그린다). */
+  const [myPageOpen, setMyPageOpen] = useState(false);
   const [projectDiscoverQuery, setProjectDiscoverQuery] = useState<string | null>(null);
   const [projectDiscoverLoading, setProjectDiscoverLoading] = useState(false);
   const [projectExploreTexts, setProjectExploreTexts] = useState<ExploreTextEntry[]>([]);
@@ -1597,6 +1603,7 @@ export function ReferencePrototypePage() {
   const [boardPenMode, setBoardPenMode] = useState(false);
   const [boardPenPopoverOpen, setBoardPenPopoverOpen] = useState(false);
   const [boardPen, setBoardPen] = useState<BoardPenSettings>(DEFAULT_BOARD_PEN);
+  const boardPenCursor = useMemo(() => penCursorCss(boardPen.color), [boardPen.color]);
   const boardPenModeRef = useRef(false);
   const boardStrokesRef = useRef<BoardStroke[]>([]);
   const boardLivePathRef = useRef<SVGPathElement | null>(null);
@@ -2152,6 +2159,7 @@ export function ReferencePrototypePage() {
   }, []);
 
   const goToExploreHome = useCallback(() => {
+    setMyPageOpen(false);
     clearExploreDetail();
     setQuery("");
     setDebouncedSearch("");
@@ -3774,6 +3782,55 @@ export function ReferencePrototypePage() {
   }, [activeTextLabel, textRelatedImages, exploreTextPool, textDetail?.label, textDetail?.definition, textDetail?.function]);
 
   const isDetailExplore = Boolean(selectedImageItem || activeTextLabel);
+
+  // 마이페이지: 탐색 홈 상태로 되돌린 뒤(검색·상세 닫기) 그리드 자리에 마이페이지를 그린다.
+  const openMyPage = useCallback(() => {
+    goToExploreHome();
+    setMyPageOpen(true);
+  }, [goToExploreHome]);
+
+  // 마이페이지에서 카드를 열거나 검색·태그를 고르면 탐색 화면으로 돌아간다(값이 바뀐 그 렌더에서 바로 반영).
+  const myPageExitSignal = `${selectedId}${debouncedSearch.trim()}${badgeFilterTag ?? ""}`;
+  const [myPageSeenSignal, setMyPageSeenSignal] = useState(myPageExitSignal);
+  if (myPageSeenSignal !== myPageExitSignal) {
+    setMyPageSeenSignal(myPageExitSignal);
+    if (myPageOpen && (selectedId || debouncedSearch.trim() || badgeFilterTag)) {
+      setMyPageOpen(false);
+    }
+  }
+
+  /** 내가 모은 레퍼런스(엘리먼트): 최근 본 것 → 캔버스에 담은 것 → 만들기로 올린 것, 겹치면 한 번만. */
+  const myPageElements = useMemo(() => {
+    if (!myPageOpen) {
+      return [];
+    }
+    const byId = new Map(detailCatalog.map((item) => [item.id, item] as const));
+    const seen = new Set<string>();
+    const result: ReferenceItem[] = [];
+    const push = (item: ReferenceItem | undefined) => {
+      if (!item || seen.has(item.id) || (item.type === "image" ? !item.imageUrl : !item.textLabel)) {
+        return;
+      }
+      seen.add(item.id);
+      result.push(item);
+    };
+    // 최근 본 기록은 상세를 열 때마다 브라우저 저장소에도 쓰이므로 거기서 읽는다.
+    readRecentViewedIds().forEach((id) => push(byId.get(id)));
+    boardItems.forEach((card) => {
+      push(
+        byId.get(card.refId) ?? {
+          id: card.refId,
+          type: card.type,
+          ratio: `${Math.max(1, Math.round(card.baseWidth ?? card.width))} / ${Math.max(1, Math.round(card.baseHeight ?? card.height))}`,
+          imageUrl: card.imageUrl,
+          textLabel: card.text,
+          textCategory: card.textCategory,
+        },
+      );
+    });
+    uploadedItems.forEach(push);
+    return result;
+  }, [myPageOpen, detailCatalog, boardItems, uploadedItems]);
   const [detailChromePad, setDetailChromePad] = useState(56);
 
   useLayoutEffect(() => {
@@ -5225,7 +5282,11 @@ export function ReferencePrototypePage() {
           <div className="flex w-full items-center justify-between px-10 py-3">
             <IdeaveLogo theme="dark" onHomeClick={goToExploreHome} />
             {/* 만들기는 프로필 옆 픽셀 꺾쇠 메뉴 안으로 옮겼다. */}
-            <ProfileMenu onCreate={() => setCreateModalOpen(true)} />
+            <ProfileMenu
+              onCreate={() => setCreateModalOpen(true)}
+              onOpenProfile={openMyPage}
+              profileActive={myPageOpen}
+            />
           </div>
         </header>
 
@@ -5299,7 +5360,7 @@ export function ReferencePrototypePage() {
               }`}
             />
             {/* 상세 화면에서는 같은 필터가 추천 레퍼런스 바로 위에 표시된다. */}
-            {!isDetailExplore ? (
+            {!isDetailExplore && !myPageOpen ? (
               <div
                 ref={filterNavRef}
                 /* 숨길 때는 페이드아웃이 끝난 뒤(300ms) 높이를 접어, 바와 흰 배경이 위로 밀려 올라가지 않고 그 자리에서 사라지게 한다. */
@@ -5424,7 +5485,13 @@ export function ReferencePrototypePage() {
               ? "pr-[calc(min(400px,100vw-3rem)+2.5rem+var(--index-tab-w))]"
               : "pr-[calc(2.5rem+var(--index-tab-w))]"
           }`}
-          style={{ paddingTop: isDetailExplore ? Math.max(24, detailChromePad + 12) : EXPLORE_HOME_TOP_PAD_PX }}
+          style={{
+            paddingTop: myPageOpen
+              ? MY_PAGE_TOP_PAD_PX
+              : isDetailExplore
+                ? Math.max(24, detailChromePad + 12)
+                : EXPLORE_HOME_TOP_PAD_PX,
+          }}
         >
           <div
             ref={exploreTopRef}
@@ -5432,6 +5499,20 @@ export function ReferencePrototypePage() {
             aria-hidden
           />
 
+          {myPageOpen ? (
+            <MyPage
+              elements={myPageElements}
+              project={project ? { ...project, keywords: splitProjectKeywords(project.goal) } : null}
+              getItemKey={getExploreGridItemKey}
+              renderItem={renderExploreGridItem}
+              columnCountOverride={gridColumnOverride}
+              onOpenProject={() => {
+                setBoardOpen(false);
+                setProjectModalOpen(true);
+              }}
+            />
+          ) : (
+          <>
           {uploadedItems.length > 0 ? (
             <p className="mb-3 text-xs text-[#9CA3AF]">{uploadedItems.length} uploads</p>
           ) : null}
@@ -5546,6 +5627,8 @@ export function ReferencePrototypePage() {
               getItemKey={getExploreGridItemKey}
               renderItem={renderExploreGridItem}
             />
+          )}
+          </>
           )}
         </section>
 
@@ -5704,7 +5787,9 @@ export function ReferencePrototypePage() {
                     <div
                       aria-hidden
                       onMouseDown={startBoardPenStroke}
-                      className="absolute inset-0 z-30 cursor-crosshair"
+                      className="absolute inset-0 z-30"
+                      // 마우스 커서 = 하단 바 펜 아이콘과 같은 모양(고른 펜 색). 펜 끝이 선이 시작되는 자리.
+                      style={{ cursor: boardPenCursor }}
                     />
                   ) : null}
                   {boardEraserMode ? (

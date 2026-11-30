@@ -54,7 +54,16 @@ function writeTheme(next: ThemeMode) {
   }
 }
 
-export function ProfileMenu({ onCreate }: { onCreate: () => void }) {
+export function ProfileMenu({
+  onCreate,
+  onOpenProfile,
+  profileActive = false,
+}: {
+  onCreate: () => void;
+  /** 프로필 아이콘을 누르면 마이페이지로 간다(메뉴는 옆 꺾쇠로 연다). */
+  onOpenProfile: () => void;
+  profileActive?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   // 화면 모드: <html data-theme>에 반영하고 브라우저에 기억한다(layout의 스크립트가 다음 방문 때 먼저 적용).
   const [theme, setTheme] = useState<ThemeMode>(readTheme);
@@ -88,7 +97,18 @@ export function ProfileMenu({ onCreate }: { onCreate: () => void }) {
 
   return (
     <div ref={rootRef} className="relative flex shrink-0 items-center gap-2">
-      <ProfileIconButton onClick={() => setOpen((prev) => !prev)} />
+      <ProfileIconButton
+        aria-label="마이페이지"
+        aria-current={profileActive ? "page" : undefined}
+        title="마이페이지"
+        onClick={() => {
+          setOpen(false);
+          onOpenProfile();
+        }}
+        className={`outline-offset-2 transition-[outline-color] hover:outline-2 hover:outline-[#F5F53D] ${
+          profileActive ? "outline-2 outline-[#F5F53D]" : ""
+        }`}
+      />
       <button
         type="button"
         aria-label="메뉴"

@@ -77,6 +77,25 @@ function colorLuminance(hex: string): number {
   return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
 }
 
+// 하단 바 펜 아이콘과 같은 그림(20×20 기준). 펜 끝은 (3, 17).
+const PEN_ICON_PATHS = ["M13.5 3.5l3 3L7 16l-4 1 1-4 9.5-9.5z", "M11.5 5.5l3 3"];
+
+/**
+ * 펜 모드 마우스 커서: 하단 바 펜 아이콘과 같은 모양을 고른 펜 색으로, 24px로 그린다.
+ * 어느 바탕에서도 보이게 바깥에 테두리를 두르고(밝은 펜 색이면 어두운 테두리), 펜 끝이 찍는 자리다.
+ */
+export function penCursorCss(color: string): string {
+  const penColor = SAFE_HEX.test(color) ? color : "#222222";
+  const halo = colorLuminance(penColor) > 0.8 ? "#222222" : "#FFFFFF";
+  const layer = (stroke: string, width: number) =>
+    PEN_ICON_PATHS.map(
+      (d) => `<path d='${d}' fill='none' stroke='${stroke}' stroke-width='${width}' stroke-linejoin='round' stroke-linecap='round'/>`,
+    ).join("");
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 20 20'>${layer(halo, 3.8)}${layer(penColor, 1.8)}</svg>`;
+  // 펜 끝 (3, 17) × 1.2배 = 화면 (4, 20)
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}") 4 20, crosshair`;
+}
+
 /** 하단 바 펜 아이콘. 켜져 있으면 고른 펜 색으로 펜을 그린다(어두운 색은 밝은 칸, 밝은 색은 검정 칸 위에). */
 export function PenIcon({ active, color }: { active: boolean; color: string }) {
   const penColor = SAFE_HEX.test(color) ? color : "#222222";

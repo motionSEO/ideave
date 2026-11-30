@@ -232,3 +232,12 @@ html[data-theme="dark"] input.bg-white,
 html[data-theme="dark"] textarea.bg-white {
   background-color: var(--d-surface2);
 }
+
+/* 마이페이지: 고른 탭 밑줄·공유 버튼 */
+html[data-theme="dark"] [data-mypage-tab="on"] {
+  box-shadow: inset 0 -3px 0 var(--d-text);
+}
+html[data-theme="dark"] [data-mypage-share] {
+  background-color: #f5f53d;
+  color: #222222;
+}
