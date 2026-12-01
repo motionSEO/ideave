@@ -237,9 +237,7 @@ export function MyPage({ elements, project, getItemKey, renderItem, columnCountO
               renderItem={renderItem}
             />
           ) : (
-            <EmptyNote>
-              아직 모은 레퍼런스가 없어요. 레퍼런스를 열어 보거나 캔버스에 담으면 여기에 모여요.
-            </EmptyNote>
+            <EmptyNote>아직 모은 레퍼런스가 없어요</EmptyNote>
           )
         ) : null}
 
