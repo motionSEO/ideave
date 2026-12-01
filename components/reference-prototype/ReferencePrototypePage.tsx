@@ -1659,9 +1659,10 @@ export function ReferencePrototypePage() {
   const [sessionReady, setSessionReady] = useState(false);
   const [driveCatalogReady, setDriveCatalogReady] = useState(false);
 
-  const term = query.trim().replace(/^#/, "");
+  // 검색어는 엔터·돋보기로 확정한 것만 쓴다(입력 중에는 레퍼런스를 다시 찾지 않는다).
+  const term = debouncedSearch.trim().replace(/^#/, "");
   // 입력 직후(디바운스 대기)부터 검색 effect가 끝날 때까지를 검색 중으로 본다.
-  const searchPending = Boolean(term) && (term !== debouncedSearch.trim() || searchRunning);
+  const searchPending = Boolean(term) && searchRunning;
   const semanticSearchActive = vectorSearchResults !== null || Boolean(debouncedSearch.trim());
   const projectVisualKey = project ? `${project.name}\u001f${project.goal}` : "";
   const projectVisualReady = Boolean(
@@ -2233,21 +2234,10 @@ export function ReferencePrototypePage() {
     uploadedItems,
   ]);
 
-  const handleSearchInputChange = useCallback(
-    (next: string) => {
-      setQuery(next);
-      setActiveTag("");
-      setBadgeFilterTag(null);
-      if (next.trim()) {
-        setFilter("all");
-        setProjectDiscoverQuery(null);
-        setBrowseRecommendQuery(null);
-        setProjectDiscoverLoading(false);
-        clearExploreDetail();
-      }
-    },
-    [clearExploreDetail],
-  );
+  // 입력 중에는 글자만 바꾼다. 결과·필터·상세 화면은 엔터나 돋보기(commitSearch)를 눌렀을 때 바뀐다.
+  const handleSearchInputChange = useCallback((next: string) => {
+    setQuery(next);
+  }, []);
 
   const commitSearch = useCallback(
     (raw?: string) => {
@@ -2494,10 +2484,6 @@ export function ReferencePrototypePage() {
     router.replace("/", { scroll: false });
   }, [searchParams, router, searchFromSharedKeyword]);
 
-  useEffect(() => {
-    const handle = window.setTimeout(() => setDebouncedSearch(term), 180);
-    return () => window.clearTimeout(handle);
-  }, [term]);
 
   const semanticQuery =
     debouncedSearch.trim() || browseRecommendQuery?.trim() || projectDiscoverQuery?.trim() || "";
@@ -5338,7 +5324,7 @@ export function ReferencePrototypePage() {
                         className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[4px] text-[#848484] transition-colors hover:bg-[#E5E5E5] hover:text-[#222222]"
                         onMouseDown={(event) => event.preventDefault()}
                         onClick={(event) => {
-                          handleSearchInputChange("");
+                          commitSearch("");
                           event.currentTarget.closest("label")?.querySelector("input")?.focus();
                         }}
                       >
@@ -5451,7 +5437,7 @@ export function ReferencePrototypePage() {
                       className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[4px] text-[#848484] transition-colors hover:bg-[#E5E5E5] hover:text-[#222222]"
                       onMouseDown={(event) => event.preventDefault()}
                       onClick={(event) => {
-                        handleSearchInputChange("");
+                        commitSearch("");
                         event.currentTarget.closest("label")?.querySelector("input")?.focus();
                       }}
                     >
