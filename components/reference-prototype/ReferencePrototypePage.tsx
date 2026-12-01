@@ -33,7 +33,6 @@ import {
   measureBoardTextBox,
 } from "@/components/reference-prototype/boardTextSize";
 import { applyBoardResize, type ResizeEdge } from "@/components/reference-prototype/boardResize";
-import { CloseButton } from "@/components/reference-prototype/CloseIcon";
 import {
   BoardStrokeLayer,
   EraserIcon,
@@ -1401,7 +1400,7 @@ function IndexTab({
       aria-pressed={active}
       title={detail ? undefined : label}
       aria-label={detail ? `${detail.topic} · ${detail.keywords.join(", ")}` : undefined}
-      className={`group/tab flex h-[150px] items-stretch justify-end overflow-hidden rounded-l-[4px] ${
+      className={`group/tab flex h-[150px] items-stretch justify-end overflow-hidden rounded-l-lg ${
         expandable
           ? `transition-[width] ${SIDE_PANEL_SLIDE_CLASS}`
           : "transition-[width] duration-[280ms] ease-[cubic-bezier(0.34,1.4,0.64,1)]"
@@ -5322,10 +5321,27 @@ export function ReferencePrototypePage() {
                           commitSearch();
                         }
                       }}
-                      className="min-w-0 flex-1 bg-transparent text-[14px] font-medium text-[#222222] outline-none placeholder:text-[#848484]"
+                      className="min-w-0 flex-1 bg-transparent text-[14px] font-medium text-[#222222] outline-none placeholder:text-[#848484] [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-cancel-button]:appearance-none"
                       placeholder="검색"
                       tabIndex={searchSuggestionsOpen ? -1 : 0}
                     />
+                    {/* 브라우저 기본 X(파란색) 대신 돋보기와 같은 40px 칸·선·회색으로 그린 X-1. 글자가 있을 때만 보인다. */}
+                    {query ? (
+                      <button
+                        type="button"
+                        aria-label="검색어 지우기"
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[4px] text-[#848484] transition-colors hover:bg-[#E5E5E5] hover:text-[#222222]"
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={(event) => {
+                          handleSearchInputChange("");
+                          event.currentTarget.closest("label")?.querySelector("input")?.focus();
+                        }}
+                      >
+                        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
+                          <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                        </svg>
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       aria-label="검색 실행"
@@ -5419,9 +5435,26 @@ export function ReferencePrototypePage() {
                         commitSearch();
                       }
                     }}
-                    className="min-w-0 flex-1 bg-transparent text-[14px] font-medium text-[#222222] outline-none placeholder:text-[#848484]"
+                    className="min-w-0 flex-1 bg-transparent text-[14px] font-medium text-[#222222] outline-none placeholder:text-[#848484] [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-cancel-button]:appearance-none"
                     placeholder="검색"
                   />
+                  {/* 브라우저 기본 X(파란색) 대신 돋보기와 같은 40px 칸·선·회색으로 그린 X-1. 글자가 있을 때만 보인다. */}
+                  {query ? (
+                    <button
+                      type="button"
+                      aria-label="검색어 지우기"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[4px] text-[#848484] transition-colors hover:bg-[#E5E5E5] hover:text-[#222222]"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={(event) => {
+                        handleSearchInputChange("");
+                        event.currentTarget.closest("label")?.querySelector("input")?.focus();
+                      }}
+                    >
+                      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
+                        <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                      </svg>
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     aria-label="검색 실행"
@@ -5654,27 +5687,8 @@ export function ReferencePrototypePage() {
               />
             </div>
             <div className="flex h-full min-h-0 flex-col overflow-hidden border-l border-[#E5E5E5] bg-white">
-              <div className="flex shrink-0 justify-center px-4 pb-3 pt-3">
-                <div className="flex w-[var(--board-inner-w)] max-w-full items-center justify-between">
-                  <h2 className="pl-[10px] font-[family-name:var(--font-pretendard)] text-[24px] font-medium leading-none text-[var(--hint-text-border,#848484)]">
-                    캔버스
-                  </h2>
-                  <CloseButton
-                    ariaLabel="캔버스 닫기"
-                    onClick={() => {
-                      setBoardOpen(false);
-                      setBoardSelectedIds(new Set());
-                      paintBoardRubber(null);
-                      boardBandStartRef.current = null;
-                      setBoardKeywords(null);
-                      setBoardKeywordLoading(false);
-                      setBoardKeywordExtractNonce(0);
-                    }}
-                  />
-                </div>
-              </div>
-
-              <div className="flex min-h-0 flex-1 flex-col px-4 pb-4">
+              {/* 제목·닫기 줄 없이, 모눈 칸 위쪽을 검색창 위쪽(헤더 아래 16px)과 같은 높이에서 시작한다. 닫기는 오른쪽 '캔버스' 인덱스 탭으로. */}
+              <div className="flex min-h-0 flex-1 flex-col px-4 pb-4 pt-4">
                 <div
                   ref={boardCanvasRef}
                   onDragOver={(event) => event.preventDefault()}
@@ -5688,7 +5702,7 @@ export function ReferencePrototypePage() {
                       box.scrollLeft = 0;
                     }
                   }}
-                  className="relative min-h-0 w-[var(--board-inner-w)] max-w-full flex-1 self-center overflow-hidden rounded-[8px] border-2 border-[#E5E5E5] bg-white"
+                  className="relative min-h-0 w-[var(--board-inner-w)] max-w-full flex-1 self-center overflow-hidden rounded-lg border-2 border-[#E5E5E5] bg-white"
                   style={{ touchAction: "none" }}
                 >
                   <div
@@ -5738,7 +5752,7 @@ export function ReferencePrototypePage() {
                       {/* 키워드마다 흰 칩으로 나눠, 누른 키워드 하나로만 검색한다. */}
                       <div
                         onMouseDown={(event) => event.stopPropagation()}
-                        className="pointer-events-auto relative flex items-center gap-1 whitespace-nowrap rounded-[8px] bg-[var(--lime-green,#F5F53D)] p-1.5"
+                        className="pointer-events-auto relative flex items-center gap-1 whitespace-nowrap rounded-lg bg-[var(--lime-green,#F5F53D)] p-1.5"
                       >
                         {(boardKeywords ?? []).slice(0, 3).map((keyword) => (
                           <button
@@ -5832,7 +5846,7 @@ export function ReferencePrototypePage() {
                   <div
                     data-board-chrome
                     data-board-toolbar
-                    className="pointer-events-auto absolute inset-x-3 bottom-3 z-40 overflow-x-auto overflow-y-hidden rounded-[5px] border-2 border-[#E5E5E5] bg-white [scrollbar-color:#BDBDBD_transparent] [scrollbar-width:thin]"
+                    className="pointer-events-auto absolute inset-x-3 bottom-3 z-40 overflow-x-auto overflow-y-hidden rounded-lg border-2 border-[#E5E5E5] bg-white [scrollbar-color:#BDBDBD_transparent] [scrollbar-width:thin]"
                     onMouseDown={(event) => event.stopPropagation()}
                   >
                     <div className="flex w-max min-w-full items-center gap-2 p-2">
@@ -5841,7 +5855,7 @@ export function ReferencePrototypePage() {
                       onMouseDown={(event) => event.stopPropagation()}
                       onClick={requestBoardKeywordExtract}
                       disabled={!canExtractBoardKeywords || boardKeywordLoading}
-                      className={`flex h-8 min-w-[196px] flex-1 items-center justify-center gap-2.5 rounded-[5px] border px-4 py-[10px] transition-colors ${
+                      className={`flex h-8 min-w-[196px] flex-1 items-center justify-center gap-2.5 rounded-lg border px-4 py-[10px] transition-colors ${
                         boardKeywordLoading
                           ? "border-[#E5E5E5] bg-[#F0F0F0] font-[family-name:var(--font-pretendard)] text-[14px] font-medium text-black"
                           : canExtractBoardKeywords

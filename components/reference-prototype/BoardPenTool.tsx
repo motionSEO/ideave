@@ -285,7 +285,7 @@ export function EraserSettingsPopover({
       role="dialog"
       aria-label="지우개 설정"
       onMouseDown={(event) => event.stopPropagation()}
-      className="absolute z-50 flex select-none flex-col rounded-[10px] bg-white shadow-[0_12px_32px_rgba(0,0,0,0.14),0_2px_6px_rgba(0,0,0,0.06)]"
+      className="absolute z-50 flex select-none flex-col rounded-lg bg-white shadow-[0_12px_32px_rgba(0,0,0,0.14),0_2px_6px_rgba(0,0,0,0.06)]"
       style={
         layout
           ? { left: layout.left, bottom: layout.bottom, width: layout.width }
@@ -438,7 +438,7 @@ export function PenSettingsPopover({
       role="dialog"
       aria-label="펜 설정"
       onMouseDown={(event) => event.stopPropagation()}
-      className="absolute z-50 flex select-none flex-col rounded-[10px] bg-white shadow-[0_12px_32px_rgba(0,0,0,0.14),0_2px_6px_rgba(0,0,0,0.06)]"
+      className="absolute z-50 flex select-none flex-col rounded-lg bg-white shadow-[0_12px_32px_rgba(0,0,0,0.14),0_2px_6px_rgba(0,0,0,0.06)]"
       style={
         layout
           ? { left: layout.left, bottom: layout.bottom, width: layout.width }
