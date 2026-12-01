@@ -2282,6 +2282,30 @@ export function ReferencePrototypePage() {
   );
 
   const handleProjectStart = useCallback((projectName: string, goal: string) => {
+    // 새 프로젝트를 등록하면 캔버스를 빈 판으로 되돌린다(카드·펜 선·공통 키워드·확대/이동 위치).
+    setBoardItems([]);
+    setBoardStrokes([]);
+    setBoardSelectedIds(new Set());
+    setBoardSelectedStrokeIds(new Set());
+    boardEraseUndoRef.current = [];
+    if (boardRubberElRef.current) {
+      boardRubberElRef.current.style.display = "none";
+    }
+    boardBandStartRef.current = null;
+    setBoardKeywords(null);
+    setBoardKeywordLoading(false);
+    setBoardKeywordExtractNonce(0);
+    setBoardKeywordExtractKey("");
+    setBoardKeywordResultKey("");
+    boardKeywordExtractKeyRef.current = "";
+    setBoardViewScale(1);
+    setBoardViewPan({ x: 0, y: 0 });
+    boardViewScaleRef.current = 1;
+    boardViewPanRef.current = { x: 0, y: 0 };
+    idRef.current = 0;
+    boardStackOffsetRef.current = 0;
+    removeSessionItem(FORUS_BOARD_KEY);
+    removeSessionItem(FORUS_BOARD_STROKES_KEY);
     setProject({ name: projectName, goal });
     setMemo(`${projectName} | ${goal}`);
     setProjectModalOpen(false);

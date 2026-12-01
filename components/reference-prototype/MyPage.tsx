@@ -105,11 +105,11 @@ function ProfileAvatar({ src, size }: { src: string | null; size: number }) {
   );
 }
 
-type MyPageTab = "elements" | "collections" | "projects";
+// 컬렉션 탭은 기능이 생길 때까지 뺐다.
+type MyPageTab = "elements" | "projects";
 
 const TABS: { id: MyPageTab; label: string }[] = [
   { id: "elements", label: "엘리먼트" },
-  { id: "collections", label: "컬렉션" },
   { id: "projects", label: "프로젝트" },
 ];
 
@@ -142,7 +142,6 @@ export function MyPage({ elements, project, getItemKey, renderItem, columnCountO
 
   const counts: Record<MyPageTab, number> = {
     elements: elements.length,
-    collections: 0,
     projects: project ? 1 : 0,
   };
 
@@ -239,23 +238,6 @@ export function MyPage({ elements, project, getItemKey, renderItem, columnCountO
           ) : (
             <EmptyNote>아직 모은 레퍼런스가 없어요</EmptyNote>
           )
-        ) : null}
-
-        {tab === "collections" ? (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-10">
-            <div>
-              <div
-                aria-disabled
-                title="컬렉션 기능은 준비 중이에요"
-                className="flex aspect-square items-center justify-center rounded-[5px] border-[1.5px] border-dashed border-[#C8C8C8] bg-[#F0F0F0] text-[34px] text-[#848484]"
-              >
-                ＋
-              </div>
-              <p className="mt-2.5 flex justify-between text-[15px] font-semibold">
-                새 컬렉션 <span className="text-[13px] font-normal text-[#848484]">준비 중</span>
-              </p>
-            </div>
-          </div>
         ) : null}
 
         {tab === "projects" ? (
