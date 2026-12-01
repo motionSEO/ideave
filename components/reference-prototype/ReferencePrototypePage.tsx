@@ -3194,6 +3194,8 @@ export function ReferencePrototypePage() {
     }
 
     let restoredProject = false;
+    // 새로고침 때 캔버스가 다시 열리는지. 열리면 프로젝트 등록 창은 자동으로 띄우지 않는다(두 패널이 겹쳐 그리드가 찌그러지던 문제).
+    let restoredBoardOpen = false;
     if (savedProject) {
       try {
         const parsed = JSON.parse(savedProject) as { name?: string; goal?: string };
@@ -3215,8 +3217,10 @@ export function ReferencePrototypePage() {
         const session = JSON.parse(savedSession) as Partial<IdeaveCanvasWorkspaceState>;
         if (typeof session.boardOpen === "boolean") {
           setBoardOpen(session.boardOpen);
+          restoredBoardOpen = session.boardOpen;
         } else if (restoredBoard.length > 0) {
           setBoardOpen(true);
+          restoredBoardOpen = true;
         }
         if (typeof session.query === "string") {
           const restoredQuery = session.query;
@@ -3288,6 +3292,7 @@ export function ReferencePrototypePage() {
       }
     } else if (restoredBoard.length > 0) {
       setBoardOpen(true);
+      restoredBoardOpen = true;
     }
 
     if (restoredBoard.length > 0) {
@@ -3332,7 +3337,7 @@ export function ReferencePrototypePage() {
       setDriveCatalogReady(true);
     }
 
-    if (!restoredProject) {
+    if (!restoredProject && !restoredBoardOpen) {
       setProjectModalOpen(true);
     }
 
@@ -5514,7 +5519,8 @@ export function ReferencePrototypePage() {
           // 왼쪽 여백 40px(검색창 왼쪽 끝과 같은 줄). 오른쪽도 인덱스 탭에서 똑같이 40px 띄운다.
           // 프로젝트 패널(화면 위에 떠 있는 고정 창)이 열리면, 캔버스처럼 그리드가 패널 왼쪽까지로 좁아져 다시 정렬된다.
           className={`min-w-0 pb-6 pl-10 ${
-            projectModalOpen
+            // 캔버스가 열려 있으면 그리드는 이미 캔버스 열만큼 좁아져 있다. 프로젝트 창은 캔버스 위에 겹치므로 한 번 더 좁히지 않는다.
+            projectModalOpen && !boardOpen
               ? "pr-[calc(min(400px,100vw-3rem)+2.5rem+var(--index-tab-w))]"
               : "pr-[calc(2.5rem+var(--index-tab-w))]"
           }`}
