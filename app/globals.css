@@ -50,3 +50,15 @@ body {
     2 2,
     auto;
 }
+
+/* 로그인 화면 왼쪽 레퍼런스 카드 콜라주 (시안 T-1) */
+@keyframes auth-collage-up {
+  from { transform: translateY(0); }
+  to { transform: translateY(-50%); }
+}
+.auth-collage-col { animation: auth-collage-up 30s linear infinite; }
+.auth-collage-col:nth-child(2) { animation-duration: 36s; animation-direction: reverse; }
+.auth-collage-col:nth-child(3) { animation-duration: 26s; }
+@media (prefers-reduced-motion: reduce) {
+  .auth-collage-col { animation: none; }
+}

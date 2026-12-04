@@ -121,9 +121,19 @@ type MyPageProps = {
   renderItem: (item: ReferenceItem) => ReactNode;
   columnCountOverride?: number;
   onOpenProject: () => void;
+  /** 로그인한 IDEAVE 계정. 있으면 아이디는 계정 것을, 이름은 직접 바꾸지 않았을 때 계정 것을 보여 준다. */
+  account?: { handle: string | null; name: string | null } | null;
 };
 
-export function MyPage({ elements, project, getItemKey, renderItem, columnCountOverride, onOpenProject }: MyPageProps) {
+export function MyPage({
+  elements,
+  project,
+  getItemKey,
+  renderItem,
+  columnCountOverride,
+  onOpenProject,
+  account = null,
+}: MyPageProps) {
   // 마이페이지는 아이콘을 누른 뒤에만 그려지므로(서버 렌더 없음) 저장된 프로필을 바로 읽는다.
   const [profile, setProfile] = useState<MyProfile>(readProfile);
   const [tab, setTab] = useState<MyPageTab>("elements");
@@ -139,6 +149,9 @@ export function MyPage({ elements, project, getItemKey, renderItem, columnCountO
     },
     [],
   );
+
+  const shownName = profile.name === DEFAULT_PROFILE.name && account?.name ? account.name : profile.name;
+  const shownHandle = account?.handle || profile.handle;
 
   const counts: Record<MyPageTab, number> = {
     elements: elements.length,
@@ -165,15 +178,15 @@ export function MyPage({ elements, project, getItemKey, renderItem, columnCountO
         <ProfileAvatar src={profile.avatar} size={112} />
         <div className="min-w-0 flex-1">
           <h1 className="flex flex-wrap items-center gap-2.5 text-[22px] font-semibold leading-tight">
-            <span className="truncate">{profile.name}</span>
+            <span className="truncate">{shownName}</span>
             {profile.role ? (
               <span className="rounded-[4px] bg-[#F0F0F0] px-2 py-1 text-[12px] font-semibold leading-none">
                 {profile.role}
               </span>
             ) : null}
           </h1>
-          {profile.handle ? (
-            <p className="mt-1 text-[14px] text-[#848484]">@{profile.handle.replace(/^@/, "")}</p>
+          {shownHandle ? (
+            <p className="mt-1 text-[14px] text-[#848484]">@{shownHandle.replace(/^@/, "")}</p>
           ) : null}
           <p className="mt-2.5 flex gap-5 text-[14px] text-[#848484]">
             {TABS.map(({ id, label }) => (

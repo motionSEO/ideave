@@ -19,6 +19,34 @@ const IMAGE_DETAIL_LABEL_TEXT_CLASS =
 const IMAGE_DETAIL_MUTED_TEXT_CLASS =
   "font-[family-name:var(--font-pretendard)] text-[14px] font-medium leading-normal text-[var(--dark-mode_button-unabled,rgba(132,132,132,0.6))]";
 
+const SHORT_LINK_MAX_CHARS = 44;
+
+/** 긴 주소를 "사이트/경로…" 꼴로 줄인다. 구글 렌즈·이미지 검색처럼 뒤에 긴 값이 붙는 주소는 무엇을 여는 링크인지만 보여 준다. */
+function shortLinkLabel(link: string): string {
+  let url: URL;
+  try {
+    url = new URL(link);
+  } catch {
+    return link.length > SHORT_LINK_MAX_CHARS ? `${link.slice(0, SHORT_LINK_MAX_CHARS)}…` : link;
+  }
+  const host = url.hostname.replace(/^www\./, "");
+  if (host === "lens.google.com") {
+    return "lens.google.com · 원본 이미지 찾기";
+  }
+  if (host === "google.com" && url.pathname === "/search") {
+    return "google.com · 원본 이미지 검색";
+  }
+  let path = url.pathname;
+  try {
+    path = decodeURIComponent(path);
+  } catch {
+    // 잘못 인코딩된 경로는 그대로 쓴다.
+  }
+  path = path.replace(/\/+$/, "");
+  const label = `${host}${path}`;
+  return label.length > SHORT_LINK_MAX_CHARS ? `${label.slice(0, SHORT_LINK_MAX_CHARS)}…` : label;
+}
+
 type ImageDetailPanelProps = {
   item: ReferenceItem;
   title: string;
@@ -142,13 +170,15 @@ export function ImageDetailPanel({
                 {link ? (
                   /^https?:\/\//i.test(link) ? (
                     // 힌트 문구처럼 보이지 않도록 밑줄로 '열 수 있는 링크'임을 알린다.
+                    // 긴 주소는 짧게 줄여 보여 주고(최대 두 줄), 누르면 원래 주소로 간다.
                     <a
                       href={link}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="break-all underline decoration-1 underline-offset-[3px] transition-colors hover:text-[#222222]"
+                      title={link}
+                      className="line-clamp-2 break-all underline decoration-1 underline-offset-[3px] transition-colors hover:text-[#222222]"
                     >
-                      {link}
+                      {shortLinkLabel(link)}
                     </a>
                   ) : (
                     link

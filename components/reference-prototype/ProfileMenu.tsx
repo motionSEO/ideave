@@ -58,11 +58,19 @@ export function ProfileMenu({
   onCreate,
   onOpenProfile,
   profileActive = false,
+  signedIn = false,
+  accountHandle = null,
+  onLogin,
+  onLogout,
 }: {
   onCreate: () => void;
-  /** 프로필 아이콘을 누르면 마이페이지로 간다(메뉴는 옆 꺾쇠로 연다). */
+  /** 프로필 아이콘을 누르면 마이페이지로 간다(로그인 전이면 로그인 창). 메뉴는 옆 꺾쇠로 연다. */
   onOpenProfile: () => void;
   profileActive?: boolean;
+  signedIn?: boolean;
+  accountHandle?: string | null;
+  onLogin: () => void;
+  onLogout: () => void;
 }) {
   const [open, setOpen] = useState(false);
   // 화면 모드: <html data-theme>에 반영하고 브라우저에 기억한다(layout의 스크립트가 다음 방문 때 먼저 적용).
@@ -103,7 +111,11 @@ export function ProfileMenu({
         title="마이페이지"
         onClick={() => {
           setOpen(false);
-          onOpenProfile();
+          if (signedIn) {
+            onOpenProfile();
+          } else {
+            onLogin();
+          }
         }}
         className={`outline-offset-2 transition-[outline-color] hover:outline-2 hover:outline-[#F5F53D] ${
           profileActive ? "outline-2 outline-[#F5F53D]" : ""
@@ -124,6 +136,23 @@ export function ProfileMenu({
           role="menu"
           className="absolute right-0 top-[calc(100%+8px)] z-[60] w-[200px] rounded-[10px] bg-white p-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.16),0_2px_6px_rgba(0,0,0,0.06)]"
         >
+          {signedIn ? (
+            <p className="truncate px-2.5 pb-1.5 pt-1 font-[family-name:var(--font-pretendard)] text-[12px] font-medium text-[#848484]">
+              {accountHandle ? `@${accountHandle}` : "로그인됨"}
+            </p>
+          ) : (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                onLogin();
+              }}
+              className="flex w-full items-center rounded-[6px] px-2.5 py-[9px] text-left font-[family-name:var(--font-pretendard)] text-[13px] font-semibold text-[#222222] transition-colors hover:bg-[#F3F3F3]"
+            >
+              로그인 · 가입
+            </button>
+          )}
           <button
             type="button"
             role="menuitem"
@@ -164,6 +193,22 @@ export function ProfileMenu({
               </button>
             ))}
           </div>
+          {signedIn ? (
+            <>
+              <hr className="mx-0.5 my-1 border-0 border-t border-[#E5E5E5]" />
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  onLogout();
+                }}
+                className="flex w-full items-center rounded-[6px] px-2.5 py-[9px] text-left font-[family-name:var(--font-pretendard)] text-[13px] font-medium text-[#848484] transition-colors hover:bg-[#F3F3F3] hover:text-[#222222]"
+              >
+                로그아웃
+              </button>
+            </>
+          ) : null}
         </div>
       ) : null}
     </div>

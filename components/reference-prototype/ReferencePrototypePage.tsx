@@ -27,6 +27,7 @@ import {
 import { IdeaveLogo } from "@/components/reference-prototype/IdeaveLogo";
 import { ProfileMenu } from "@/components/reference-prototype/ProfileMenu";
 import { MyPage } from "@/components/reference-prototype/MyPage";
+import { useIdeaveAuth } from "@/components/reference-prototype/useIdeaveAuth";
 import { BoardCanvasCard, type BoardCanvasItem } from "@/components/reference-prototype/BoardCanvasCard";
 import {
   BOARD_TEXT_FONT_SIZE,
@@ -1556,6 +1557,14 @@ export function ReferencePrototypePage() {
   const [project, setProject] = useState<ProjectContext | null>(null);
   /** 오른쪽 위 프로필 아이콘으로 여는 마이페이지(탐색 그리드 자리에 대신 그린다). */
   const [myPageOpen, setMyPageOpen] = useState(false);
+  /** IDEAVE 로그인(Supabase). 로그인·가입은 /login 화면에서 한다. */
+  const auth = useIdeaveAuth();
+  // 소셜로 들어왔는데 아직 아이디를 안 정했으면 /login의 아이디 정하기 단계로 보낸다.
+  useEffect(() => {
+    if (auth.needsHandle) {
+      router.push("/login");
+    }
+  }, [auth.needsHandle, router]);
   const [projectDiscoverQuery, setProjectDiscoverQuery] = useState<string | null>(null);
   const [projectDiscoverLoading, setProjectDiscoverLoading] = useState(false);
   const [projectExploreTexts, setProjectExploreTexts] = useState<ExploreTextEntry[]>([]);
@@ -5300,6 +5309,13 @@ export function ReferencePrototypePage() {
               onCreate={() => setCreateModalOpen(true)}
               onOpenProfile={openMyPage}
               profileActive={myPageOpen}
+              signedIn={auth.signedIn}
+              accountHandle={auth.account?.handle ?? null}
+              onLogin={() => router.push("/login")}
+              onLogout={() => {
+                setMyPageOpen(false);
+                void auth.signOut();
+              }}
             />
           </div>
         </header>
@@ -5555,6 +5571,7 @@ export function ReferencePrototypePage() {
               getItemKey={getExploreGridItemKey}
               renderItem={renderExploreGridItem}
               columnCountOverride={gridColumnOverride}
+              account={auth.account}
               onOpenProject={() => {
                 setBoardOpen(false);
                 setProjectModalOpen(true);
