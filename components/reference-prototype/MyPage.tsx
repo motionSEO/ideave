@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ExploreReferenceGrid } from "@/components/reference-prototype/ExploreReferenceGrid";
 import type { ReferenceItem } from "@/components/reference-prototype/data";
+import { listSavedProjects, type SavedProject } from "@/components/reference-prototype/projectArchive";
 
 /** 마이페이지 프로필(로그인이 없어 이 브라우저에 저장한다). */
 export type MyProfile = {
@@ -116,11 +117,13 @@ const TABS: { id: MyPageTab; label: string }[] = [
 type MyPageProps = {
   /** 내가 모은 레퍼런스: 캔버스에 담은 것 · 만들기로 올린 것 · 최근 본 것 */
   elements: ReferenceItem[];
-  project: { name: string; goal: string; keywords: string[] } | null;
+  project: { id: string; name: string; goal: string; keywords: string[] } | null;
   getItemKey: (item: ReferenceItem) => string;
   renderItem: (item: ReferenceItem) => ReactNode;
   columnCountOverride?: number;
   onOpenProject: () => void;
+  /** 보관함에 저장된 프로젝트를 고르면: 그 프로젝트와 당시 캔버스를 다시 불러온다 */
+  onOpenSavedProject: (id: string) => void;
   /** 로그인한 IDEAVE 계정. 있으면 아이디는 계정 것을, 이름은 직접 바꾸지 않았을 때 계정 것을 보여 준다. */
   account?: { handle: string | null; name: string | null } | null;
 };
@@ -132,11 +135,14 @@ export function MyPage({
   renderItem,
   columnCountOverride,
   onOpenProject,
+  onOpenSavedProject,
   account = null,
 }: MyPageProps) {
   // 마이페이지는 아이콘을 누른 뒤에만 그려지므로(서버 렌더 없음) 저장된 프로필을 바로 읽는다.
   const [profile, setProfile] = useState<MyProfile>(readProfile);
   const [tab, setTab] = useState<MyPageTab>("elements");
+  // 열 때마다 보관함을 읽는다(열기 직전에 지금 프로젝트 캔버스를 저장해 둔다).
+  const [savedProjects] = useState<SavedProject[]>(listSavedProjects);
   const [editing, setEditing] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
   const shareTimerRef = useRef<number | null>(null);
@@ -155,7 +161,7 @@ export function MyPage({
 
   const counts: Record<MyPageTab, number> = {
     elements: elements.length,
-    projects: project ? 1 : 0,
+    projects: savedProjects.length,
   };
 
   const handleShare = async () => {
@@ -255,30 +261,19 @@ export function MyPage({
 
         {tab === "projects" ? (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-10">
+            {savedProjects.map((saved) => (
+              <SavedProjectCard
+                key={saved.id}
+                saved={saved}
+                current={saved.id === project?.id}
+                onOpen={() => onOpenSavedProject(saved.id)}
+              />
+            ))}
             <button type="button" onClick={onOpenProject} className="group text-left">
-              {project ? (
-                <div
-                  data-index-tab="dark"
-                  className="flex aspect-square flex-col justify-between rounded-[5px] bg-[#222222] p-5 text-white"
-                >
-                  <span className="text-[20px] font-semibold leading-snug">{project.name}</span>
-                  <span className="flex flex-wrap gap-1.5">
-                    {project.keywords.slice(0, 6).map((keyword) => (
-                      <span key={keyword} className="rounded-[4px] bg-[#F5F53D] px-2 py-1 text-[12px] font-medium text-[#222222]">
-                        {keyword}
-                      </span>
-                    ))}
-                  </span>
-                </div>
-              ) : (
-                <div className="flex aspect-square items-center justify-center rounded-[5px] border-[1.5px] border-dashed border-[#C8C8C8] bg-[#F0F0F0] text-[34px] text-[#848484] transition-colors group-hover:bg-[color-mix(in_srgb,#000000_8%,#F0F0F0)]">
-                  ＋
-                </div>
-              )}
-              <p className="mt-2.5 flex justify-between text-[15px] font-semibold">
-                {project ? "현재 프로젝트" : "프로젝트 등록"}
-                <span className="text-[13px] font-normal text-[#848484]">{project ? "열기" : ""}</span>
-              </p>
+              <div className="flex aspect-square items-center justify-center rounded-[5px] border-[1.5px] border-dashed border-[#C8C8C8] bg-[#F0F0F0] text-[34px] text-[#848484] transition-colors group-hover:bg-[color-mix(in_srgb,#000000_8%,#F0F0F0)]">
+                ＋
+              </div>
+              <p className="mt-2.5 text-[15px] font-semibold">{project ? "프로젝트 보기·새로 등록" : "프로젝트 등록"}</p>
             </button>
           </div>
         ) : null}
@@ -296,6 +291,73 @@ export function MyPage({
         />
       ) : null}
     </div>
+  );
+}
+
+function formatSavedAt(time: number): string {
+  const date = new Date(time);
+  return `${date.getMonth() + 1}월 ${date.getDate()}일 ${String(date.getHours()).padStart(2, "0")}:${String(
+    date.getMinutes(),
+  ).padStart(2, "0")}`;
+}
+
+/** 보관함 프로젝트 카드: 검정 칸에 이름·키워드, 캔버스에 담은 이미지 미리보기. 누르면 당시 캔버스를 연다. */
+function SavedProjectCard({
+  saved,
+  current,
+  onOpen,
+}: {
+  saved: SavedProject;
+  current: boolean;
+  onOpen: () => void;
+}) {
+  const keywords = saved.goal
+    .split(/[,，、·|/]+/)
+    .map((word) => word.trim())
+    .filter(Boolean)
+    .slice(0, 4);
+  const thumbs = saved.board
+    .filter((item) => item.type === "image" && item.imageUrl)
+    .slice(0, 3)
+    .map((item) => item.imageUrl!);
+  const count = saved.board.length + (saved.strokes.length > 0 ? 1 : 0);
+  return (
+    <button type="button" onClick={onOpen} className="group text-left" aria-label={`${saved.name} 캔버스 열기`}>
+      <div
+        data-index-tab="dark"
+        className={`relative flex aspect-square flex-col justify-between overflow-hidden rounded-[5px] bg-[#222222] p-5 text-white transition-[outline-color] ${
+          current ? "outline outline-[3px] outline-offset-2 outline-[#F5F53D]" : "group-hover:outline group-hover:outline-[3px] group-hover:outline-offset-2 group-hover:outline-[#F5F53D]"
+        }`}
+      >
+        <span className="text-[20px] font-semibold leading-snug">{saved.name}</span>
+        <div className="flex flex-col gap-3">
+          {thumbs.length > 0 ? (
+            <span className="flex gap-1.5">
+              {thumbs.map((src) => (
+                // eslint-disable-next-line @next/next/no-img-element -- 캔버스에 담은 외부 이미지 미리보기
+                <img key={src} src={src} alt="" className="h-12 w-12 rounded-[3px] object-cover" />
+              ))}
+            </span>
+          ) : null}
+          <span className="flex flex-wrap gap-1.5">
+            {keywords.map((keyword) => (
+              <span key={keyword} className="rounded-[4px] bg-[#F5F53D] px-2 py-1 text-[12px] font-medium text-[#222222]">
+                {keyword}
+              </span>
+            ))}
+          </span>
+        </div>
+      </div>
+      <p className="mt-2.5 flex items-baseline justify-between gap-2 text-[15px] font-semibold">
+        <span className="min-w-0 truncate">{current ? "현재 프로젝트" : saved.name}</span>
+        <span
+          className="shrink-0 text-[13px] font-normal text-[#848484]"
+          title={`마지막 저장 ${formatSavedAt(saved.updatedAt)}`}
+        >
+          {count > 0 ? `요소 ${count}개` : "빈 캔버스"}
+        </span>
+      </p>
+    </button>
   );
 }
 

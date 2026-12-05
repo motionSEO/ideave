@@ -37,6 +37,11 @@ import {
   type BoardTextStyle,
 } from "@/components/reference-prototype/boardTextSize";
 import { TextSettingsPopover, TextToolIcon } from "@/components/reference-prototype/BoardTextTool";
+import {
+  getSavedProject,
+  newProjectId,
+  saveProjectCanvas,
+} from "@/components/reference-prototype/projectArchive";
 import { applyBoardResize, type ResizeEdge } from "@/components/reference-prototype/boardResize";
 import {
   BoardStrokeLayer,
@@ -1451,6 +1456,8 @@ function formatBoardKeywordBubbleLabel(words: string[]): string {
 }
 
 type ProjectContext = {
+  /** 프로젝트 보관함(마이페이지 '프로젝트')에서 이 프로젝트의 캔버스를 찾는 열쇠 */
+  id: string;
   name: string;
   goal: string;
 };
@@ -1559,6 +1566,7 @@ export function ReferencePrototypePage() {
   const projectPanelMounted = useStaysOnFor(projectModalOpen, SIDE_PANEL_SLIDE_MS);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [project, setProject] = useState<ProjectContext | null>(null);
+  const projectRef = useRef<ProjectContext | null>(null);
   /** 오른쪽 위 프로필 아이콘으로 여는 마이페이지(탐색 그리드 자리에 대신 그린다). */
   const [myPageOpen, setMyPageOpen] = useState(false);
   /** IDEAVE 로그인(Supabase). 로그인·가입은 /login 화면에서 한다. */
@@ -2302,8 +2310,24 @@ export function ReferencePrototypePage() {
     [clearExploreDetail, recordBrowseTerm],
   );
 
+  // 지금 프로젝트의 캔버스를 보관함에 바로 저장한다(다른 프로젝트로 바꾸기 직전, 마이페이지를 열기 직전).
+  const saveCurrentProjectNow = useCallback(() => {
+    const current = projectRef.current;
+    if (!current) {
+      return;
+    }
+    saveProjectCanvas({
+      id: current.id,
+      name: current.name,
+      goal: current.goal,
+      board: boardItemsRef.current,
+      strokes: boardStrokesRef.current,
+    });
+  }, []);
+
   const handleProjectStart = useCallback((projectName: string, goal: string) => {
-    // 새 프로젝트를 등록하면 캔버스를 빈 판으로 되돌린다(카드·펜 선·공통 키워드·확대/이동 위치).
+    // 새 프로젝트를 등록하면 이전 프로젝트 캔버스는 보관함에 남기고, 캔버스를 빈 판으로 되돌린다(카드·펜 선·공통 키워드·확대/이동 위치).
+    saveCurrentProjectNow();
     setBoardItems([]);
     setBoardStrokes([]);
     setBoardSelectedIds(new Set());
@@ -2327,7 +2351,7 @@ export function ReferencePrototypePage() {
     boardStackOffsetRef.current = 0;
     removeSessionItem(FORUS_BOARD_KEY);
     removeSessionItem(FORUS_BOARD_STROKES_KEY);
-    setProject({ name: projectName, goal });
+    setProject({ id: newProjectId(), name: projectName, goal });
     setMemo(`${projectName} | ${goal}`);
     setProjectModalOpen(false);
     setQuery("");
@@ -2341,11 +2365,67 @@ export function ReferencePrototypePage() {
     searchSuggestionsCacheRef.current.clear();
     setSearchSuggestions([]);
     setSearchSuggestionsOpen(false);
-  }, [clearExploreDetail]);
+  }, [clearExploreDetail, saveCurrentProjectNow]);
+
+  // 마이페이지에서 고른 프로젝트: 지금 것을 저장한 뒤, 그 프로젝트와 당시 캔버스를 불러와 캔버스를 연다.
+  const openSavedProject = useCallback(
+    (id: string) => {
+      const saved = getSavedProject(id);
+      if (!saved) {
+        return;
+      }
+      saveCurrentProjectNow();
+      const board = saved.board.map((item) => {
+        const origin = clampBoardItemRect(item.x, item.y, item.width, item.height);
+        return { ...item, x: origin.x, y: origin.y };
+      });
+      boardItemsRef.current = board;
+      boardStrokesRef.current = saved.strokes;
+      setBoardItems(board);
+      setBoardStrokes(saved.strokes);
+      idRef.current = nextBoardIdSeed(board);
+      boardStackOffsetRef.current = board.length;
+      boardStrokeSeqRef.current = saved.strokes.length;
+      setBoardSelectedIds(new Set());
+      setBoardSelectedStrokeIds(new Set());
+      boardEraseUndoRef.current = [];
+      boardHistoryRef.current = [];
+      setBoardKeywords(null);
+      setBoardKeywordLoading(false);
+      setBoardKeywordExtractNonce(0);
+      setBoardKeywordExtractKey("");
+      setBoardKeywordResultKey("");
+      boardKeywordExtractKeyRef.current = "";
+      setBoardViewScale(1);
+      setBoardViewPan({ x: 0, y: 0 });
+      boardViewScaleRef.current = 1;
+      boardViewPanRef.current = { x: 0, y: 0 };
+      const next = { id: saved.id, name: saved.name, goal: saved.goal };
+      projectRef.current = next;
+      setProject(next);
+      setMemo(`${saved.name} | ${saved.goal}`);
+      setProjectModalOpen(false);
+      setMyPageOpen(false);
+      setQuery("");
+      setBadgeFilterTag(null);
+      setActiveTag("");
+      setFilter("all");
+      clearExploreDetail();
+      setProjectDiscoverQuery(composeProjectDiscoverQuery(saved.name, saved.goal));
+      setBrowseRecommendQuery(null);
+      setProjectExploreTexts(seedProjectExploreTexts(saved.name, saved.goal));
+      setProjectDiscoverLoading(false);
+      searchSuggestionsCacheRef.current.clear();
+      setSearchSuggestions([]);
+      setSearchSuggestionsOpen(false);
+      setBoardOpen(true);
+    },
+    [clearExploreDetail, saveCurrentProjectNow],
+  );
 
   const handleProjectUpdate = useCallback(
     (projectName: string, goal: string) => {
-      setProject({ name: projectName, goal });
+      setProject((prev) => ({ id: prev?.id ?? newProjectId(), name: projectName, goal }));
       setMemo(`${projectName} | ${goal}`);
       setProjectModalOpen(false);
       setQuery("");
@@ -2366,6 +2446,9 @@ export function ReferencePrototypePage() {
   );
 
   const handleProjectReset = useCallback(() => {
+    // 프로젝트를 비우기 전에 그 캔버스를 보관함에 남긴다(마이페이지에서 다시 열 수 있게).
+    saveCurrentProjectNow();
+    projectRef.current = null;
     searchEpochRef.current += 1;
     setProject(null);
     setProjectVisual(null);
@@ -2408,7 +2491,7 @@ export function ReferencePrototypePage() {
     boardStackOffsetRef.current = 0;
     clearIdeavePersistentState();
     scrollToExploreTop();
-  }, [clearExploreDetail, scrollToExploreTop]);
+  }, [clearExploreDetail, scrollToExploreTop, saveCurrentProjectNow]);
 
   const fetchSearchSuggestions = useCallback(async () => {
     setSearchSuggestionsOpen(true);
@@ -3227,11 +3310,13 @@ export function ReferencePrototypePage() {
     let restoredProject = false;
     if (savedProject) {
       try {
-        const parsed = JSON.parse(savedProject) as { name?: string; goal?: string };
+        const parsed = JSON.parse(savedProject) as { id?: string; name?: string; goal?: string };
         const name = typeof parsed.name === "string" ? parsed.name.trim() : "";
         const goal = typeof parsed.goal === "string" ? parsed.goal.trim() : "";
         if (name && goal) {
-          setProject({ name, goal });
+          // 보관함이 생기기 전에 등록한 프로젝트는 id가 없어 새로 붙인다(자동 저장이 보관함에 넣는다).
+          const id = typeof parsed.id === "string" && parsed.id ? parsed.id : newProjectId();
+          setProject({ id, name, goal });
           setProjectExploreTexts(seedProjectExploreTexts(name, goal));
           setProjectDiscoverQuery(composeProjectDiscoverQuery(name, goal));
           restoredProject = true;
@@ -3502,6 +3587,24 @@ export function ReferencePrototypePage() {
     }, 400);
     return () => window.clearTimeout(timer);
   }, [boardStrokes, sessionReady]);
+
+  // 등록한 프로젝트가 있으면 캔버스(카드·펜 선)가 바뀔 때마다 잠시 뒤 보관함에 자동 저장한다.
+  useEffect(() => {
+    projectRef.current = project;
+    if (!sessionReady || !project) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      saveProjectCanvas({
+        id: project.id,
+        name: project.name,
+        goal: project.goal,
+        board: boardItems,
+        strokes: boardStrokes,
+      });
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [project, boardItems, boardStrokes, sessionReady]);
 
   useEffect(() => {
     boardTextModeRef.current = boardTextMode;
@@ -3816,9 +3919,11 @@ export function ReferencePrototypePage() {
 
   // 마이페이지: 탐색 홈 상태로 되돌린 뒤(검색·상세 닫기) 그리드 자리에 마이페이지를 그린다.
   const openMyPage = useCallback(() => {
+    // 프로젝트 목록에 지금 캔버스가 바로 보이도록 먼저 저장한다.
+    saveCurrentProjectNow();
     goToExploreHome();
     setMyPageOpen(true);
-  }, [goToExploreHome]);
+  }, [goToExploreHome, saveCurrentProjectNow]);
 
   // 마이페이지에서 카드를 열거나 검색·태그를 고르면 탐색 화면으로 돌아간다(값이 바뀐 그 렌더에서 바로 반영).
   const myPageExitSignal = `${selectedId}${debouncedSearch.trim()}${badgeFilterTag ?? ""}`;
@@ -5627,6 +5732,7 @@ export function ReferencePrototypePage() {
             <MyPage
               elements={myPageElements}
               project={project ? { ...project, keywords: splitProjectKeywords(project.goal) } : null}
+              onOpenSavedProject={openSavedProject}
               getItemKey={getExploreGridItemKey}
               renderItem={renderExploreGridItem}
               columnCountOverride={gridColumnOverride}

@@ -300,7 +300,7 @@ export function ProjectRegisterModal({
               id={`${titleId}-reset`}
               className="whitespace-pre-line font-[family-name:var(--font-pretendard)] text-[16px] font-medium leading-normal text-[#222222]"
             >
-              {"프로젝트를 초기화하시겠습니까?\n저장된 프로젝트 정보와 캔버스의 모든 내용이 삭제됩니다."}
+              {"프로젝트를 초기화하시겠습니까?\n지금 프로젝트와 캔버스는 마이페이지 '프로젝트'에 보관돼 다시 열 수 있어요."}
             </p>
             <div className="mt-8 flex justify-end gap-2">
               <button
