@@ -38,11 +38,14 @@ import {
 } from "@/components/reference-prototype/boardTextSize";
 import { TextSettingsPopover, TextToolIcon } from "@/components/reference-prototype/BoardTextTool";
 import {
+  deleteProjectFromAccount,
+  deleteSavedProject,
   getAccountSyncProblem,
   getSavedProject,
   listSavedProjects,
   newProjectId,
   pushProjectToAccount,
+  renameSavedProject,
   saveProjectCanvas,
   syncProjectsWithAccount,
   type SavedProject,
@@ -3626,6 +3629,40 @@ export function ReferencePrototypePage() {
     }
   }, []);
 
+  // 마이페이지에서 프로젝트 주제·스타일 및 무드를 고친다. 지금 프로젝트면 화면의 프로젝트도 같이 바꾼다.
+  const editSavedProject = useCallback(
+    (id: string, name: string, goal: string) => {
+      if (projectRef.current?.id === id) {
+        projectRef.current = { id, name, goal };
+        handleProjectUpdate(name, goal);
+      }
+      const updated = renameSavedProject(id, name, goal);
+      const userId = authUserIdRef.current;
+      if (updated && userId) {
+        void pushProjectToAccount(userId, updated);
+      }
+      setSavedProjects(listSavedProjects(userId));
+    },
+    [handleProjectUpdate],
+  );
+
+  // 마이페이지에서 프로젝트를 지운다(캔버스 포함, 계정에서도). 지금 프로젝트면 저장하지 않고 비운다.
+  const removeSavedProject = useCallback(
+    (id: string) => {
+      if (projectRef.current?.id === id) {
+        projectRef.current = null;
+        handleProjectReset();
+      }
+      deleteSavedProject(id);
+      const userId = authUserIdRef.current;
+      if (userId) {
+        void deleteProjectFromAccount(userId, id).then(() => setAccountSyncProblem(getAccountSyncProblem()));
+      }
+      setSavedProjects(listSavedProjects(userId));
+    },
+    [handleProjectReset],
+  );
+
   // 로그인하면(또는 새로고침 뒤 로그인 상태가 확인되면) 바로 한 번 맞춘다.
   useEffect(() => {
     if (!sessionReady || !authUserId) {
@@ -5806,6 +5843,8 @@ export function ReferencePrototypePage() {
               elements={myPageElements}
               project={project ? { ...project, keywords: splitProjectKeywords(project.goal) } : null}
               onOpenSavedProject={openSavedProject}
+              onEditSavedProject={editSavedProject}
+              onDeleteSavedProject={removeSavedProject}
               savedProjects={savedProjects}
               accountSyncProblem={auth.account ? accountSyncProblem : null}
               getItemKey={getExploreGridItemKey}

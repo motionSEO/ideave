@@ -124,6 +124,10 @@ type MyPageProps = {
   onOpenProject: () => void;
   /** 보관함에 저장된 프로젝트를 고르면: 그 프로젝트와 당시 캔버스를 다시 불러온다 */
   onOpenSavedProject: (id: string) => void;
+  /** 보관함 프로젝트의 주제·스타일 및 무드를 고친다 */
+  onEditSavedProject: (id: string, name: string, goal: string) => void;
+  /** 보관함 프로젝트를 지운다(캔버스 포함) */
+  onDeleteSavedProject: (id: string) => void;
   /** 보관함 프로젝트(로그인 계정과 합친 것, 최근 것부터) */
   savedProjects: SavedProject[];
   /** 계정 저장·불러오기에 문제가 있으면 그 코드(없으면 null) */
@@ -140,6 +144,8 @@ export function MyPage({
   columnCountOverride,
   onOpenProject,
   onOpenSavedProject,
+  onEditSavedProject,
+  onDeleteSavedProject,
   savedProjects,
   accountSyncProblem = null,
   account = null,
@@ -148,6 +154,8 @@ export function MyPage({
   const [profile, setProfile] = useState<MyProfile>(readProfile);
   const [tab, setTab] = useState<MyPageTab>("elements");
   const [editing, setEditing] = useState(false);
+  const [editingProject, setEditingProject] = useState<SavedProject | null>(null);
+  const [deletingProject, setDeletingProject] = useState<SavedProject | null>(null);
   const [shareCopied, setShareCopied] = useState(false);
   const shareTimerRef = useRef<number | null>(null);
 
@@ -276,6 +284,8 @@ export function MyPage({
                 saved={saved}
                 current={saved.id === project?.id}
                 onOpen={() => onOpenSavedProject(saved.id)}
+                onEdit={() => setEditingProject(saved)}
+                onDelete={() => setDeletingProject(saved)}
               />
             ))}
             <button type="button" onClick={onOpenProject} className="group text-left">
@@ -288,6 +298,27 @@ export function MyPage({
         ) : null}
       </div>
 
+      {editingProject ? (
+        <ProjectEditDialog
+          saved={editingProject}
+          onClose={() => setEditingProject(null)}
+          onSave={(name, goal) => {
+            onEditSavedProject(editingProject.id, name, goal);
+            setEditingProject(null);
+          }}
+        />
+      ) : null}
+      {deletingProject ? (
+        <ProjectDeleteDialog
+          saved={deletingProject}
+          current={deletingProject.id === project?.id}
+          onClose={() => setDeletingProject(null)}
+          onConfirm={() => {
+            onDeleteSavedProject(deletingProject.id);
+            setDeletingProject(null);
+          }}
+        />
+      ) : null}
       {editing ? (
         <ProfileEditDialog
           profile={profile}
@@ -315,10 +346,14 @@ function SavedProjectCard({
   saved,
   current,
   onOpen,
+  onEdit,
+  onDelete,
 }: {
   saved: SavedProject;
   current: boolean;
   onOpen: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
 }) {
   const keywords = saved.goal
     .split(/[,，、·|/]+/)
@@ -331,7 +366,8 @@ function SavedProjectCard({
     .map((item) => item.imageUrl!);
   const count = saved.board.length + (saved.strokes.length > 0 ? 1 : 0);
   return (
-    <button type="button" onClick={onOpen} className="group text-left" aria-label={`${saved.name} 캔버스 열기`}>
+    <div className="group relative">
+    <button type="button" onClick={onOpen} className="block w-full text-left" aria-label={`${saved.name} 캔버스 열기`}>
       <div
         data-index-tab="dark"
         className={`relative flex aspect-square flex-col justify-between overflow-hidden rounded-[5px] bg-[#222222] p-5 text-white transition-[outline-color] ${
@@ -367,6 +403,185 @@ function SavedProjectCard({
         </span>
       </p>
     </button>
+    {/* 수정·삭제: 카드에 올리면 오른쪽 위에 나타난다(터치 화면에서는 늘 보인다). */}
+    <div className="absolute right-3 top-3 flex gap-1.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
+      <CardIconButton label={`${saved.name} 수정`} onClick={onEdit}>
+        <path d="M9.5 1.5L12.5 4.5L4.75 12.25H1.75V9.25L9.5 1.5Z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+      </CardIconButton>
+      <CardIconButton label={`${saved.name} 삭제`} onClick={onDelete}>
+        <path
+          d="M2 3.5H12M5.5 3.5V2H8.5V3.5M3.5 3.5L4 12H10L10.5 3.5M5.75 6V9.75M8.25 6V9.75"
+          stroke="currentColor"
+          strokeWidth="1.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </CardIconButton>
+    </div>
+    </div>
+  );
+}
+
+function CardIconButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label.endsWith("삭제") ? "삭제" : "수정"}
+      onClick={onClick}
+      data-project-card-action
+      className="flex h-8 w-8 items-center justify-center rounded-[5px] bg-white/15 text-white transition-colors hover:bg-[#F5F53D] hover:text-[#222222] focus-visible:bg-[#F5F53D] focus-visible:text-[#222222]"
+    >
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
+        {children}
+      </svg>
+    </button>
+  );
+}
+
+const DIALOG_BACKDROP = "fixed inset-0 z-[80] flex items-center justify-center bg-black/30 px-4";
+const DIALOG_PANEL =
+  "w-full max-w-[400px] rounded-[10px] bg-white p-6 shadow-[0_12px_32px_rgba(0,0,0,0.16),0_2px_6px_rgba(0,0,0,0.06)]";
+const DIALOG_CANCEL =
+  "h-10 rounded-[5px] bg-[#F0F0F0] px-4 text-[14px] font-medium text-[#222222] hover:bg-[color-mix(in_srgb,#000000_8%,#F0F0F0)]";
+const DIALOG_PRIMARY = "h-10 rounded-[5px] bg-[#F5F53D] px-4 text-[14px] font-medium text-[#222222]";
+
+function useEscape(onClose: () => void) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+}
+
+/** 보관함 프로젝트의 주제·스타일 및 무드 고치기(캔버스는 그대로). */
+function ProjectEditDialog({
+  saved,
+  onClose,
+  onSave,
+}: {
+  saved: SavedProject;
+  onClose: () => void;
+  onSave: (name: string, goal: string) => void;
+}) {
+  const [name, setName] = useState(saved.name);
+  const [goal, setGoal] = useState(saved.goal);
+  const [error, setError] = useState("");
+  useEscape(onClose);
+
+  const inputClass =
+    "mt-1.5 h-12 w-full rounded-[5px] bg-[#F0F0F0] px-4 text-[14px] text-[#222222] outline-none focus:outline-2 focus:outline-[#222222]";
+  return (
+    <div
+      className={DIALOG_BACKDROP}
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
+    >
+      <form
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="project-edit-title"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!name.trim() || !goal.trim()) {
+            setError("프로젝트 주제와 스타일 및 무드를 모두 입력해 주세요.");
+            return;
+          }
+          onSave(name.trim(), goal.trim());
+        }}
+        className={DIALOG_PANEL}
+      >
+        <p id="project-edit-title" className="text-[16px] font-medium text-[#222222]">
+          프로젝트 수정
+        </p>
+        <div className="mt-5 flex flex-col gap-3.5">
+          <label className="block">
+            <span className="text-[13px] font-medium text-[#848484]">프로젝트 주제</span>
+            <input
+              value={name}
+              maxLength={60}
+              autoFocus
+              placeholder="예: 홍보 포스터, 전시 리플렛"
+              onChange={(event) => setName(event.target.value)}
+              className={inputClass}
+            />
+          </label>
+          <label className="block">
+            <span className="text-[13px] font-medium text-[#848484]">프로젝트 스타일 및 무드</span>
+            <input
+              value={goal}
+              maxLength={120}
+              placeholder="예: 레트로, 따뜻한, 미니멀"
+              onChange={(event) => setGoal(event.target.value)}
+              className={inputClass}
+            />
+          </label>
+        </div>
+        {error ? <p className="mt-3 text-[12px] font-medium text-red-600">{error}</p> : null}
+        <div className="mt-6 flex justify-end gap-2">
+          <button type="button" onClick={onClose} className={DIALOG_CANCEL}>
+            취소
+          </button>
+          <button type="submit" className={DIALOG_PRIMARY}>
+            저장
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+/** 보관함 프로젝트 지우기 확인. */
+function ProjectDeleteDialog({
+  saved,
+  current,
+  onClose,
+  onConfirm,
+}: {
+  saved: SavedProject;
+  current: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  useEscape(onClose);
+  return (
+    <div
+      className={DIALOG_BACKDROP}
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
+    >
+      <div role="alertdialog" aria-modal="true" aria-labelledby="project-delete-title" className={DIALOG_PANEL}>
+        <p id="project-delete-title" className="text-[16px] font-medium text-[#222222]">
+          &lsquo;{saved.name}&rsquo; 프로젝트를 삭제할까요?
+        </p>
+        <p className="mt-2 text-[14px] leading-relaxed text-[#848484]">
+          이 프로젝트의 캔버스도 함께 지워지고, 되돌릴 수 없어요.
+          {current ? " 지금 열려 있는 프로젝트라 캔버스도 비워져요." : ""}
+        </p>
+        <div className="mt-6 flex justify-end gap-2">
+          <button type="button" onClick={onClose} className={DIALOG_CANCEL} autoFocus>
+            취소
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            className="h-10 rounded-[5px] bg-[#222222] px-4 text-[14px] font-medium text-white hover:bg-[#333333]"
+          >
+            삭제
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 

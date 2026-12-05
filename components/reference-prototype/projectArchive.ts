@@ -98,6 +98,14 @@ export function getSavedProject(id: string): SavedProject | null {
 
 function writeAll(projects: SavedProject[]) {
   let list = projects.slice(0, MAX_PROJECTS);
+  if (list.length === 0) {
+    try {
+      window.localStorage.setItem(ARCHIVE_KEY, "[]");
+    } catch {
+      // 비우지 못해도 넘어간다
+    }
+    return;
+  }
   // 용량이 넘치면 가장 오래된 프로젝트부터 하나씩 빼고 다시 저장한다(지금 프로젝트는 맨 앞이라 남는다).
   while (list.length > 0) {
     try {
@@ -138,6 +146,46 @@ export function saveProjectCanvas(
   };
   writeAll([next, ...projects.filter((project) => project.id !== entry.id)]);
   return next;
+}
+
+/** 지운 프로젝트 id(다른 기기·계정에서 다시 살아나지 않게 잠시 기억한다). */
+const DELETED_KEY = "ideave.projects.deleted.v1";
+const MAX_DELETED = 200;
+
+function readDeleted(): string[] {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(DELETED_KEY) ?? "[]") as unknown;
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function rememberDeleted(id: string) {
+  try {
+    const next = [id, ...readDeleted().filter((other) => other !== id)].slice(0, MAX_DELETED);
+    window.localStorage.setItem(DELETED_KEY, JSON.stringify(next));
+  } catch {
+    // 저장 공간이 없어도 지우기는 그대로 한다
+  }
+}
+
+/** 프로젝트 이름·목표만 고친다(캔버스는 그대로). 고친 프로젝트를 돌려준다. */
+export function renameSavedProject(id: string, name: string, goal: string): SavedProject | null {
+  const projects = readAll();
+  const existing = projects.find((project) => project.id === id);
+  if (!existing) {
+    return null;
+  }
+  const next: SavedProject = { ...existing, name, goal, updatedAt: Date.now() };
+  writeAll([next, ...projects.filter((project) => project.id !== id)]);
+  return next;
+}
+
+/** 보관함에서 프로젝트를 지운다(캔버스 포함). */
+export function deleteSavedProject(id: string) {
+  rememberDeleted(id);
+  writeAll(readAll().filter((project) => project.id !== id));
 }
 
 // ── 계정 저장(Supabase) ──
@@ -181,6 +229,27 @@ function noteSyncError(error: { code?: string; message?: string } | null): boole
   return true;
 }
 
+/**
+ * 계정에서 프로젝트를 지운다. 행을 바로 없애지 않고 '지움' 표시(board = {deleted:true})로 덮어써,
+ * 아직 옛 사본을 가진 다른 기기가 다음에 맞출 때 그 사본도 지우게 한다.
+ */
+export async function deleteProjectFromAccount(userId: string, id: string): Promise<void> {
+  const supabase = getSupabaseBrowser();
+  if (!supabase || accountSyncPaused()) {
+    return;
+  }
+  const now = new Date().toISOString();
+  const { error } = await supabase.from(TABLE).upsert(
+    { user_id: userId, id, name: "(deleted)", goal: "", board: { deleted: true }, strokes: [], updated_at: now },
+    { onConflict: "user_id,id" },
+  );
+  noteSyncError(error);
+}
+
+function isDeletedRow(row: ProjectRow): boolean {
+  return Boolean(row.board && typeof row.board === "object" && !Array.isArray(row.board) && (row.board as { deleted?: unknown }).deleted);
+}
+
 /** 한 프로젝트를 계정에 올린다(같은 id면 덮어쓴다). 실패해도 브라우저 저장은 그대로라 조용히 넘어간다. */
 export async function pushProjectToAccount(userId: string, project: SavedProject): Promise<void> {
   const supabase = getSupabaseBrowser();
@@ -217,15 +286,27 @@ export async function syncProjectsWithAccount(userId: string): Promise<SavedProj
     .select("id, name, goal, board, strokes, created_at, updated_at")
     .eq("user_id", userId)
     .order("updated_at", { ascending: false })
-    .limit(MAX_PROJECTS);
+    .limit(MAX_PROJECTS * 3);
   if (noteSyncError(error) || !data) {
     return listSavedProjects(userId);
   }
 
-  const local = readAll();
+  const rows = data as ProjectRow[];
+  const deletedHere = new Set(readDeleted());
+  const local = readAll().filter((project) => !deletedHere.has(project.id));
   const byId = new Map(local.map((project) => [project.id, project]));
   const remoteIds = new Set<string>();
-  for (const row of data as ProjectRow[]) {
+  const deletedRemote = new Set<string>();
+  for (const row of rows) {
+    if (isDeletedRow(row)) {
+      // 다른 기기에서 지운 프로젝트: 여기 사본도 지운다.
+      deletedRemote.add(row.id);
+      byId.delete(row.id);
+      continue;
+    }
+    if (deletedHere.has(row.id)) {
+      continue;
+    }
     const remote = sanitize({
       id: row.id,
       name: row.name,
@@ -251,7 +332,7 @@ export async function syncProjectsWithAccount(userId: string): Promise<SavedProj
     if (!visibleTo(project, userId)) {
       continue;
     }
-    const remoteRow = (data as ProjectRow[]).find((row) => row.id === project.id);
+    const remoteRow = rows.find((row) => row.id === project.id);
     const remoteTime = remoteRow ? Date.parse(remoteRow.updated_at) : -1;
     if (!remoteIds.has(project.id) || project.updatedAt > remoteTime) {
       toUpload.push(project);
@@ -261,7 +342,15 @@ export async function syncProjectsWithAccount(userId: string): Promise<SavedProj
       byId.set(project.id, { ...project, owner: userId });
     }
   }
+  for (const id of deletedRemote) {
+    rememberDeleted(id);
+  }
   writeAll([...byId.values()].sort((left, right) => right.updatedAt - left.updatedAt));
-  await Promise.all(toUpload.map((project) => pushProjectToAccount(userId, project)));
+  // 이 기기에서 지웠는데 계정엔 아직 남은 프로젝트는 계정에서도 지운다(지울 때 계정 저장이 실패했던 경우).
+  const pendingDeletes = rows.filter((row) => deletedHere.has(row.id) && !isDeletedRow(row)).map((row) => row.id);
+  await Promise.all([
+    ...toUpload.map((project) => pushProjectToAccount(userId, project)),
+    ...pendingDeletes.map((id) => deleteProjectFromAccount(userId, id)),
+  ]);
   return listSavedProjects(userId);
 }
