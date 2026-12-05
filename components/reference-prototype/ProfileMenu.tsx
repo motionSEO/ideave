@@ -160,24 +160,34 @@ export function ProfileMenu({
               setOpen(false);
               onCreate();
             }}
-            className="group/create flex w-full items-center gap-3 rounded-[8px] bg-[#F5F53D] p-2.5 text-left transition-colors hover:bg-[color-mix(in_srgb,#FFFFFF_25%,#F5F53D)]"
+            className="group/create flex w-full items-center gap-3 rounded-[8px] p-2.5 text-left transition-colors hover:bg-[#F5F53D]"
           >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[6px] bg-[#222222] transition-transform group-hover/create:rotate-90">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[6px] bg-[#222222]">
               <svg width={16} height={16} viewBox="0 0 16 16" fill="none" aria-hidden>
                 <path d="M8 2v12M2 8h12" stroke="#FFFFFF" strokeWidth={2} />
               </svg>
             </span>
             <span className="flex min-w-0 flex-col">
               <span className="text-[15px] font-bold leading-tight text-[#222222]">만들기</span>
-              <span className="mt-0.5 text-[12px] font-medium leading-tight text-[#222222] opacity-60">
+              <span className="mt-0.5 text-[12px] font-medium leading-tight text-[#848484] group-hover/create:text-[#555555]">
                 레퍼런스 업로드
               </span>
             </span>
           </button>
-          <hr className="mx-0.5 mb-1 mt-1.5 border-0 border-t border-[#E5E5E5]" />
+          <div data-menu-divider className="mx-0.5 mb-1 mt-1.5 h-px bg-[#E5E5E5]" />
           <div className="flex items-center justify-between px-2.5 py-1.5">
             <span className="text-[12px] font-medium text-[#848484]">화면 모드</span>
-            <div className="flex rounded-full border border-[#E5E5E5] p-0.5" role="group" aria-label="화면 모드">
+            <div
+              className="relative grid w-[100px] grid-cols-2 rounded-[4px] border border-[#E5E5E5] p-0.5"
+              role="group"
+              aria-label="화면 모드"
+            >
+              {/* 라임 사각형이 고른 쪽으로 미끄러진다 */}
+              <span
+                aria-hidden
+                className="absolute left-0.5 top-0.5 h-[calc(100%-4px)] w-[calc(50%-2px)] rounded-[2px] bg-[#F5F53D] transition-transform duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)]"
+                style={{ transform: theme === "dark" ? "translateX(100%)" : "none" }}
+              />
               {(
                 [
                   { id: "light", label: "화이트" },
@@ -190,8 +200,8 @@ export function ProfileMenu({
                   role="menuitemradio"
                   aria-checked={theme === mode.id}
                   onClick={() => applyTheme(mode.id)}
-                  className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                    theme === mode.id ? "bg-[#222222] text-white" : "text-[#9A9A9A] hover:text-[#222222]"
+                  className={`relative h-6 rounded-[2px] text-[11px] font-semibold transition-colors ${
+                    theme === mode.id ? "text-[#222222]" : "text-[#9A9A9A] hover:text-[#222222]"
                   }`}
                 >
                   {mode.label}
@@ -201,7 +211,7 @@ export function ProfileMenu({
           </div>
           {signedIn ? (
             <>
-              <hr className="mx-0.5 my-1 border-0 border-t border-[#E5E5E5]" />
+              <div data-menu-divider className="mx-0.5 my-1 h-px bg-[#E5E5E5]" />
               <button
                 type="button"
                 role="menuitem"
