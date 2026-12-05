@@ -214,16 +214,25 @@ function FlippableImageCard({
   onBackKeywordClick?: (keyword: string) => void;
 }) {
   const [flipped, setFlipped] = useState(false);
+  // 뒷면(키워드)과 3D 뒤집기 설정은 카드에 처음 마우스를 올리거나(포커스) 뒤집을 때 만든다.
+  // 수백 장 카드가 처음부터 뒷면·3D 층을 갖고 있으면 페이지 전체가 무거워진다.
+  const [armed, setArmed] = useState(false);
+  const arm = () => {
+    if (!armed) {
+      setArmed(true);
+    }
+  };
   const frontRef = useRef<HTMLDivElement | null>(null);
   const upperKeywords = useMemo(
-    () => resolveUpperKeywords(tagLabels, item.id),
-    [tagLabels, item.id],
+    () => (armed ? resolveUpperKeywords(tagLabels, item.id) : []),
+    [armed, tagLabels, item.id],
   );
   const isIdeave = variant === "ideave";
 
   const toggleFlip = (event: MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation();
     event.preventDefault();
+    setArmed(true);
     setFlipped((prev) => !prev);
   };
 
@@ -244,15 +253,22 @@ function FlippableImageCard({
     "box-border flex min-h-full w-full flex-col justify-center gap-2.5 rounded-lg bg-white py-5 pr-5 pl-4 shadow-[inset_0_0_0_1px_#E5E7EB]";
 
   const flipCardInner = (
-    <div data-fold-card className={`${shellClass} [perspective:1200px]`}>
+    <div
+      data-fold-card
+      onPointerEnter={arm}
+      onFocus={arm}
+      className={`${shellClass} ${armed ? "[perspective:1200px]" : ""}`}
+    >
       <div
-        className={`relative w-full [transform-style:preserve-3d] transition-transform duration-[400ms] ease-[cubic-bezier(0.4,0,0.2,1)] ${
-          flipped ? "[transform:rotateY(180deg)]" : ""
-        }`}
+        className={`relative w-full ${
+          armed
+            ? "[transform-style:preserve-3d] transition-transform duration-[400ms] ease-[cubic-bezier(0.4,0,0.2,1)]"
+            : ""
+        } ${flipped ? "[transform:rotateY(180deg)]" : ""}`}
       >
         <div
           ref={frontRef}
-          className={`card-fold-face relative rounded-lg [backface-visibility:hidden] ${
+          className={`card-fold-face relative rounded-lg ${armed ? "[backface-visibility:hidden]" : ""} ${
             flipped ? "pointer-events-none" : ""
           }`}
         >
@@ -263,6 +279,7 @@ function FlippableImageCard({
           </div>
           <CornerFold onClick={toggleFlip} />
         </div>
+        {armed ? (
         <div
           className={`card-fold-face absolute inset-0 [transform:rotateY(180deg)] [backface-visibility:hidden] ${
             flipped ? "" : "pointer-events-none"
@@ -295,6 +312,7 @@ function FlippableImageCard({
           </div>
           <CornerFold onClick={toggleFlip} />
         </div>
+        ) : null}
       </div>
     </div>
   );
