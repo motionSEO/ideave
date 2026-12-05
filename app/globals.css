@@ -62,3 +62,60 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .auth-collage-col { animation: none; }
 }
+
+/* 이미지 카드 뒤집기(G-1): 오른쪽 아래 모서리가 흰 종이처럼 삼각형으로 접힌다. */
+@property --card-fold {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+.card-fold-face {
+  --card-fold: 0px;
+  transition: --card-fold 320ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+[data-fold-card]:hover .card-fold-face {
+  --card-fold: 26px;
+}
+[data-fold-card] .card-fold-face:has(.card-fold-hit:hover),
+[data-fold-card] .card-fold-face:has(.card-fold-hit:focus-visible) {
+  --card-fold: 42px;
+}
+.card-fold-paper {
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - var(--card-fold)),
+    calc(100% - var(--card-fold)) 100%,
+    0 100%
+  );
+}
+.card-fold-flap {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: var(--card-fold);
+  height: var(--card-fold);
+  filter: drop-shadow(-2px -2px 3px rgba(0, 0, 0, 0.28));
+  pointer-events: none;
+}
+.card-fold-flap::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+  background: var(--card-fold-flap, linear-gradient(135deg, #ffffff 30%, #e6e6e6));
+}
+.card-fold-hit {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
+  width: 56px;
+  height: 56px;
+  cursor: pointer;
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-fold-face {
+    transition: none;
+  }
+}

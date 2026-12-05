@@ -140,58 +140,14 @@ function resolveUpperKeywords(tagLabels: string[], itemId: string): string[] {
   return pool.slice(0, 3);
 }
 
-// 뒤집기 아이콘(C-2): 엇갈린 두 픽셀 화살표 ⇄ (7×7칸). "X"가 한 칸이다.
-const FLIP_ICON_PIXEL_ROWS = [
-  ".X.....",
-  "XXXXXX.",
-  ".X.....",
-  ".......",
-  ".....X.",
-  ".XXXXXX",
-  ".....X.",
-];
-// 한 칸을 정확히 3px로 그린다. 2.57px처럼 딱 떨어지지 않으면 가장자리가 번져 멀리서 털처럼 보인다.
-const FLIP_ICON_CELL_PX = 3;
-// 아이콘(21px)을 22px 상자에 그려, 36px 버튼 가운데에 놓아도 위치가 정수 픽셀(7px)에 떨어지게 한다.
-const FLIP_ICON_BOX_PX = 22;
-const FLIP_ICON_PATH = FLIP_ICON_PIXEL_ROWS.flatMap((row, y) =>
-  [...row].flatMap((cell, x) =>
-    cell === "X"
-      ? [`M${x * FLIP_ICON_CELL_PX} ${y * FLIP_ICON_CELL_PX}h${FLIP_ICON_CELL_PX}v${FLIP_ICON_CELL_PX}h-${FLIP_ICON_CELL_PX}z`]
-      : [],
-  ),
-).join("");
-
-function FlipIcon() {
+// 뒤집기(G-1): 카드에 마우스를 올리면 오른쪽 아래 모서리가 흰 종이처럼 삼각형으로 접힌다.
+// 접힌 모서리에 올리면 더 크게 접히고, 누르면 카드가 뒤집힌다. 모양·움직임은 globals.css의 card-fold-*.
+function CornerFold({ onClick }: { onClick: (event: MouseEvent<HTMLButtonElement>) => void }) {
   return (
-    <svg
-      width={FLIP_ICON_BOX_PX}
-      height={FLIP_ICON_BOX_PX}
-      viewBox={`0 0 ${FLIP_ICON_BOX_PX} ${FLIP_ICON_BOX_PX}`}
-      fill="#F5F53D"
-      shapeRendering="crispEdges"
-      // 버튼에 마우스를 올리면 통째로 좌우로 뒤집힌다(두 화살표 사이 간격은 그대로).
-      className="block h-[22px] w-[22px] shrink-0 transition-transform duration-[400ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/flip:-scale-x-100"
-      aria-hidden
-    >
-      <path d={FLIP_ICON_PATH} />
-    </svg>
-  );
-}
-
-const FLIP_TOGGLE_BUTTON_CLASS =
-  "group/flip absolute bottom-2 right-2 z-[2] flex h-9 w-9 items-center justify-center rounded-[3px] bg-[#222222] opacity-0 pointer-events-none transition-opacity duration-200 group-hover:opacity-100 group-hover:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto";
-
-function FlipToggleButton({ onClick }: { onClick: (event: MouseEvent<HTMLButtonElement>) => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={FLIP_TOGGLE_BUTTON_CLASS}
-      aria-label="카드 뒤집기"
-    >
-      <FlipIcon />
-    </button>
+    <>
+      <span className="card-fold-flap" aria-hidden />
+      <button type="button" onClick={onClick} className="card-fold-hit" aria-label="카드 뒤집기" />
+    </>
   );
 }
 
@@ -272,14 +228,23 @@ function FlippableImageCard({
   };
 
   const shellClass = isIdeave
-    ? `group relative w-full ${IDEAVE_EXPLORE_IMAGE_CARD_SURFACE_CLASS}`
+    ? "group relative w-full rounded-lg"
     : `group relative w-full rounded-lg border ${selected ? "border-[#1A1A1A]" : "border-[#E5E7EB]"}`;
+
+  // 뒷면 모서리를 접으면 앞면 사진이 비쳐 보인다(그리드와 같은 사본을 써서 다시 받지 않게).
+  const flapSrc =
+    item.imageUrl?.startsWith("/api/drive/file/") && !item.imageUrl.includes("?")
+      ? `${item.imageUrl}?size=card`
+      : item.imageUrl;
+  const backFlapStyle = flapSrc
+    ? ({ "--card-fold-flap": `url(${JSON.stringify(flapSrc)}) center / cover` } as CSSProperties)
+    : undefined;
 
   const backClass =
     "box-border flex min-h-full w-full flex-col justify-center gap-2.5 rounded-lg bg-white py-5 pr-5 pl-4 shadow-[inset_0_0_0_1px_#E5E7EB]";
 
   const flipCardInner = (
-    <div className={`${shellClass} [perspective:1200px]`}>
+    <div data-fold-card className={`${shellClass} [perspective:1200px]`}>
       <div
         className={`relative w-full [transform-style:preserve-3d] transition-transform duration-[400ms] ease-[cubic-bezier(0.4,0,0.2,1)] ${
           flipped ? "[transform:rotateY(180deg)]" : ""
@@ -287,20 +252,24 @@ function FlippableImageCard({
       >
         <div
           ref={frontRef}
-          className={`relative overflow-hidden rounded-lg [backface-visibility:hidden] ${
+          className={`card-fold-face relative rounded-lg [backface-visibility:hidden] ${
             flipped ? "pointer-events-none" : ""
           }`}
         >
-          {front}
-          {isIdeave ? <IdeaveImageHoverOverlay /> : null}
-          <FlipToggleButton onClick={toggleFlip} />
+          {/* 모서리가 접힌 만큼 잘려 나가는 종이(사진). 회색 바탕은 사진이 뜨기 전 자리 표시. */}
+          <div className={`card-fold-paper relative overflow-hidden rounded-lg ${isIdeave ? IDEAVE_EXPLORE_IMAGE_CARD_SURFACE_CLASS : ""}`}>
+            {front}
+            {isIdeave ? <IdeaveImageHoverOverlay /> : null}
+          </div>
+          <CornerFold onClick={toggleFlip} />
         </div>
         <div
-          className={`absolute inset-0 [transform:rotateY(180deg)] [backface-visibility:hidden] ${
+          className={`card-fold-face absolute inset-0 [transform:rotateY(180deg)] [backface-visibility:hidden] ${
             flipped ? "" : "pointer-events-none"
           }`}
+          style={backFlapStyle}
         >
-          <div className={`${backClass} h-full min-h-full`}>
+          <div className={`card-fold-paper ${backClass} h-full min-h-full`}>
             {/* B-1: 키워드를 라임 칩으로 한 줄에 하나씩. 누르면 검색창에 넣고 검색한다. */}
             <span className="font-[family-name:var(--font-pretendard)] text-[11px] font-semibold tracking-[0.08em] text-[#9A9A9A]">
               KEYWORDS
@@ -324,7 +293,7 @@ function FlippableImageCard({
               ))}
             </ul>
           </div>
-          <FlipToggleButton onClick={toggleFlip} />
+          <CornerFold onClick={toggleFlip} />
         </div>
       </div>
     </div>

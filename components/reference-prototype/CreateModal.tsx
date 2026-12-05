@@ -315,20 +315,24 @@ export function CreateModal({ open, onClose, onUploaded }: CreateModalProps) {
         className={MODAL_CLASS}
         onClick={(event) => event.stopPropagation()}
       >
-        <p id={titleId} className="sr-only">
-          레퍼런스 만들기
-        </p>
-
         <form
           className="flex w-full flex-col gap-9 self-stretch"
           onSubmit={(event) => void handleSubmit(event)}
         >
           <div className={CONTENT_STACK_CLASS}>
-            <CloseButton
-              onClick={handleClose}
-              disabled={isSubmitting}
-              className={`${DEFAULT_CLOSE_BUTTON_CLASS} self-end`}
-            />
+            <div className="flex w-full items-center justify-between">
+              <h2
+                id={titleId}
+                className="font-[family-name:var(--font-pretendard)] text-[16px] font-semibold leading-normal text-[#848484]"
+              >
+                이미지 업로드
+              </h2>
+              <CloseButton
+                onClick={handleClose}
+                disabled={isSubmitting}
+                className={DEFAULT_CLOSE_BUTTON_CLASS}
+              />
+            </div>
 
             <button
               type="button"
@@ -387,7 +391,7 @@ export function CreateModal({ open, onClose, onUploaded }: CreateModalProps) {
             />
 
             <div className={LINK_SECTION_CLASS}>
-              <span className={LINK_LABEL_CLASS}>링크</span>
+              <span className={LINK_LABEL_CLASS}>이미지 원본 링크</span>
               <div className={URL_INPUT_WRAPPER_CLASS}>
                 <input
                   type="url"
