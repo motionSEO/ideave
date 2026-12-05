@@ -157,7 +157,7 @@ type AnchoredPopoverLayout = {
  * 하단 바 아이콘 위에 뜨는 설정 창의 위치.
  * 캔버스 너비를 줄이거나 하단 바가 가로로 스크롤돼도 창이 캔버스 안에 들어오고 말꼬리는 아이콘을 가리키게 한다.
  */
-function useAnchoredPopoverLayout(
+export function useAnchoredPopoverLayout(
   anchorRef: RefObject<HTMLElement | null>,
   boundsRef: RefObject<HTMLElement | null>,
   preferredWidth: number,
@@ -365,8 +365,6 @@ export function PenSettingsPopover({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const layout = useAnchoredPopoverLayout(anchorRef, boundsRef, POPOVER_WIDTH);
   const [typeOpen, setTypeOpen] = useState(false);
-  const [hsv, setHsv] = useState(() => hexToHsv(settings.color) ?? { h: 0, s: 0, v: 0.13 });
-  const [hexDraft, setHexDraft] = useState(settings.color);
 
   // 바깥을 누르면 닫는다(펜 모드는 유지). 펜 아이콘 버튼은 직접 열고 닫으므로 제외.
   useEffect(() => {
@@ -380,47 +378,6 @@ export function PenSettingsPopover({
     window.addEventListener("mousedown", onDown);
     return () => window.removeEventListener("mousedown", onDown);
   }, [onClose]);
-
-  const setColor = (hex: string, nextHsv?: { h: number; s: number; v: number }) => {
-    const normalized = hex.toUpperCase();
-    setHexDraft(normalized);
-    if (nextHsv) {
-      setHsv(nextHsv);
-    } else {
-      const parsed = hexToHsv(normalized);
-      if (parsed) {
-        // 무채색(채도 0)이면 색상 막대 위치는 그대로 둔다.
-        setHsv((prev) => ({ h: parsed.s === 0 ? prev.h : parsed.h, s: parsed.s, v: parsed.v }));
-      }
-    }
-    onChange({ ...settings, color: normalized });
-  };
-
-  const startDrag = (kind: "sv" | "hue", event: React.MouseEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    const zone = event.currentTarget;
-    // 끄는 동안의 최신 색 위치(눌렀을 때 값에서 시작해 이벤트마다 갱신)
-    let current = hsv;
-    const update = (clientX: number, clientY: number) => {
-      const rect = zone.getBoundingClientRect();
-      const x = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-      const y = Math.min(1, Math.max(0, (clientY - rect.top) / rect.height));
-      const next = kind === "sv" ? { ...current, s: x, v: 1 - y } : { ...current, h: x * 359.9 };
-      current = next;
-      const hex = hsvToHex(next.h, next.s, next.v);
-      setHsv(next);
-      setHexDraft(hex);
-      onChange({ ...settings, color: hex });
-    };
-    update(event.clientX, event.clientY);
-    const move = (ev: MouseEvent) => update(ev.clientX, ev.clientY);
-    const up = () => {
-      window.removeEventListener("mousemove", move);
-      window.removeEventListener("mouseup", up);
-    };
-    window.addEventListener("mousemove", move);
-    window.addEventListener("mouseup", up);
-  };
 
   const currentType = BOARD_PEN_TYPES.find((type) => type.id === settings.type) ?? BOARD_PEN_TYPES[0]!;
   const previewMarkup = strokeToSvgMarkup(
@@ -530,6 +487,55 @@ export function PenSettingsPopover({
       </div>
 
       <span className={labelClass}>색상</span>
+      <BoardColorPicker color={settings.color} onChange={(color) => onChange({ ...settings, color })} />
+      </div>
+    </div>
+  );
+}
+
+/** 펜·텍스트 설정 창이 함께 쓰는 색상 고르기: 채도·밝기 판 + 색상 막대 + 색 코드 + 바로가기 색. */
+export function BoardColorPicker({ color, onChange }: { color: string; onChange: (hex: string) => void }) {
+  const [hsv, setHsv] = useState(() => hexToHsv(color) ?? { h: 0, s: 0, v: 0.13 });
+  const [hexDraft, setHexDraft] = useState(color);
+
+  const setColor = (hex: string) => {
+    const normalized = hex.toUpperCase();
+    setHexDraft(normalized);
+    const parsed = hexToHsv(normalized);
+    if (parsed) {
+      // 무채색(채도 0)이면 색상 막대 위치는 그대로 둔다.
+      setHsv((prev) => ({ h: parsed.s === 0 ? prev.h : parsed.h, s: parsed.s, v: parsed.v }));
+    }
+    onChange(normalized);
+  };
+
+  const startDrag = (kind: "sv" | "hue", event: React.MouseEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const zone = event.currentTarget;
+    // 끄는 동안의 최신 색 위치(눌렀을 때 값에서 시작해 이벤트마다 갱신)
+    let current = hsv;
+    const update = (clientX: number, clientY: number) => {
+      const rect = zone.getBoundingClientRect();
+      const x = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+      const y = Math.min(1, Math.max(0, (clientY - rect.top) / rect.height));
+      const next = kind === "sv" ? { ...current, s: x, v: 1 - y } : { ...current, h: x * 359.9 };
+      current = next;
+      const hex = hsvToHex(next.h, next.s, next.v);
+      setHsv(next);
+      setHexDraft(hex);
+      onChange(hex);
+    };
+    update(event.clientX, event.clientY);
+    const move = (ev: MouseEvent) => update(ev.clientX, ev.clientY);
+    const up = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  };
+
+  return (
       <div className="flex flex-col gap-2">
         <div
           onMouseDown={(event) => startDrag("sv", event)}
@@ -542,7 +548,7 @@ export function PenSettingsPopover({
           <span
             aria-hidden
             className="pointer-events-none absolute -ml-[7px] -mt-[7px] h-[14px] w-[14px] rounded-[2px] border-2 border-white shadow-[0_0_0_1px_rgba(0,0,0,0.5)]"
-            style={{ left: `${hsv.s * 100}%`, top: `${(1 - hsv.v) * 100}%`, backgroundColor: settings.color }}
+            style={{ left: `${hsv.s * 100}%`, top: `${(1 - hsv.v) * 100}%`, backgroundColor: color }}
           />
         </div>
         <div
@@ -557,7 +563,7 @@ export function PenSettingsPopover({
           />
         </div>
         <div className="flex items-center gap-1.5">
-          <span aria-hidden className="h-7 w-7 shrink-0 rounded-[3px]" style={{ backgroundColor: settings.color }} />
+          <span aria-hidden className="h-7 w-7 shrink-0 rounded-[3px]" style={{ backgroundColor: color }} />
           <input
             value={hexDraft}
             maxLength={7}
@@ -568,7 +574,7 @@ export function PenSettingsPopover({
               if (SAFE_HEX.test(value)) {
                 setColor(value);
               } else {
-                setHexDraft(settings.color);
+                setHexDraft(color);
               }
             }}
             onKeyDown={(event) => {
@@ -579,22 +585,20 @@ export function PenSettingsPopover({
             className="h-7 min-w-0 flex-1 rounded-[4px] bg-[#F3F3F3] px-2 font-mono text-[12px] uppercase text-[#222222] outline-none"
           />
           <div className="flex gap-1">
-            {BOARD_PEN_PRESET_COLORS.map((color) => (
+            {BOARD_PEN_PRESET_COLORS.map((preset) => (
               <button
-                key={color}
+                key={preset}
                 type="button"
-                aria-label={`색 ${color}`}
-                onClick={() => setColor(color)}
+                aria-label={`색 ${preset}`}
+                onClick={() => setColor(preset)}
                 className={`h-[18px] w-[18px] rounded-[3px] shadow-[inset_0_0_0_1px_rgba(0,0,0,0.15)] ${
-                  settings.color === color ? "outline outline-2 outline-offset-2 outline-[#222222]" : ""
+                  color === preset ? "outline outline-2 outline-offset-2 outline-[#222222]" : ""
                 }`}
-                style={{ backgroundColor: color }}
+                style={{ backgroundColor: preset }}
               />
             ))}
           </div>
         </div>
       </div>
-      </div>
-    </div>
   );
 }

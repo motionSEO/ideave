@@ -253,3 +253,12 @@ html[data-theme="dark"] [role="menu"] [data-menu-divider] {
 html[data-theme="dark"] [role="menu"] [role="menuitemradio"][aria-checked="false"]:hover {
   color: var(--d-text);
 }
+
+/* 텍스트 설정 창: 펜 설정 창과 같은 면 색 */
+html[data-theme="dark"] [aria-label="텍스트 설정"],
+html[data-theme="dark"] [aria-label="텍스트 설정"] > span[aria-hidden] {
+  background-color: var(--d-surface2);
+}
+html[data-theme="dark"] [aria-label="텍스트 설정"] .bg-\[\#F3F3F3\] {
+  background-color: var(--d-surface3);
+}

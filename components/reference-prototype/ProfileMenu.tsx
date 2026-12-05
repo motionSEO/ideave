@@ -117,9 +117,7 @@ export function ProfileMenu({
             onLogin();
           }
         }}
-        className={`outline-offset-2 transition-[outline-color] hover:outline-2 hover:outline-[#F5F53D] ${
-          profileActive ? "outline-2 outline-[#F5F53D]" : ""
-        }`}
+        active={profileActive}
       />
       <button
         type="button"

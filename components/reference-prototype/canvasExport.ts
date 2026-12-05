@@ -1,4 +1,5 @@
 import type { BoardCanvasItem } from "@/components/reference-prototype/BoardCanvasCard";
+import { normalizeBoardTextStyle, resolveBoardTextFontFamily } from "@/components/reference-prototype/boardTextSize";
 import {
   PENCIL_FILTER_SVG,
   drawStrokeOnCanvas,
@@ -136,14 +137,18 @@ async function drawBoardToCanvas(items: BoardCanvasItem[], strokes: BoardStroke[
       continue;
     }
 
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(x, y, item.width, item.height);
-    ctx.strokeStyle = "#e5e5e5";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(x + 1, y + 1, item.width - 2, item.height - 2);
-    ctx.fillStyle = "#222222";
-    const fontSize = item.initialFontSize ?? 18;
-    ctx.font = `500 ${fontSize}px Pretendard, sans-serif`;
+    // 텍스트 도구로 쓴 글은 화면처럼 상자 없이 글자만 그린다.
+    if (!item.textStyle) {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(x, y, item.width, item.height);
+      ctx.strokeStyle = "#e5e5e5";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 1, y + 1, item.width - 2, item.height - 2);
+    }
+    const look = textLookForExport(item);
+    ctx.fillStyle = look.color;
+    const fontSize = look.size;
+    ctx.font = `${look.weight} ${fontSize}px ${look.family}`;
     ctx.textBaseline = "top";
     const maxChars = Math.max(4, Math.floor((item.width - 16) / (fontSize * 0.9)));
     const lines = wrapText(item.text?.trim() || "", maxChars);
@@ -163,6 +168,17 @@ async function drawBoardToCanvas(items: BoardCanvasItem[], strokes: BoardStroke[
   }
 
   return canvas;
+}
+
+/** 글 상자의 글꼴·크기·두께·색(텍스트 설정 창 값, 없으면 기본). 글꼴은 실제 이름으로 푼다. */
+function textLookForExport(item: BoardCanvasItem): { family: string; size: number; weight: number; color: string } {
+  const style = item.textStyle ? normalizeBoardTextStyle(item.textStyle) : null;
+  return {
+    family: style ? resolveBoardTextFontFamily(style.font) : "Pretendard, sans-serif",
+    size: style?.size ?? item.initialFontSize ?? 18,
+    weight: style?.weight ?? 500,
+    color: style?.color ?? "#222222",
+  };
 }
 
 function buildSvg(items: BoardCanvasItem[], strokes: BoardStroke[]): string {
@@ -189,12 +205,12 @@ function buildSvg(items: BoardCanvasItem[], strokes: BoardStroke[]): string {
       }
       continue;
     }
-    const fontSize = item.initialFontSize ?? 18;
-    nodes.push(
+    const look = textLookForExport(item);
+    if (!item.textStyle) nodes.push(
       `<rect x="${x}" y="${y}" width="${item.width}" height="${item.height}" fill="#ffffff" stroke="#e5e5e5" stroke-width="2"/>`,
     );
     nodes.push(
-      `<foreignObject x="${x + 8}" y="${y + 8}" width="${Math.max(1, item.width - 16)}" height="${Math.max(1, item.height - 16)}"><div xmlns="http://www.w3.org/1999/xhtml" style="font:500 ${fontSize}px Pretendard,sans-serif;color:#222;white-space:pre-wrap;word-break:keep-all;">${escapeXml(item.text ?? "")}</div></foreignObject>`,
+      `<foreignObject x="${x + 8}" y="${y + 8}" width="${Math.max(1, item.width - 16)}" height="${Math.max(1, item.height - 16)}"><div xmlns="http://www.w3.org/1999/xhtml" style="font:${look.weight} ${look.size}px ${escapeXml(look.family)};color:${look.color};white-space:pre-wrap;word-break:keep-all;">${escapeXml(item.text ?? "")}</div></foreignObject>`,
     );
   }
   for (const stroke of strokes) {

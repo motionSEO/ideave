@@ -3,8 +3,6 @@
 import Link from "next/link";
 import { useEffect, useState, type ButtonHTMLAttributes } from "react";
 
-const PROFILE_ICON_MUTED = "rgba(132, 132, 132, 0.60)";
-
 /**
  * 로고 마크 3×3(8px 칸)의 바깥 테두리 8칸, 좌상단부터 시계방향.
  * 라임 픽셀 6개가 이 정사각형 틀 위에 있고 우상단·좌하단 2칸이 비어 있다(가운데는 핑크 교집합).
@@ -85,13 +83,19 @@ function useLogoPixelSlots(active: boolean): number[] {
 
 export function ProfileIconButton({
   className = "",
+  active = false,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement>) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { active?: boolean }) {
+  // 마우스를 올리거나(또는 마이페이지에 있을 때) 칸이 라임, 사람 모양이 검정이 된다(H-1).
   return (
     <button
       type="button"
       aria-label="프로필"
-      className={`flex h-8 w-8 shrink-0 flex-col items-center justify-end gap-[2px] rounded-[5px] bg-[var(--grey-H0,#F0F0F0)] pt-1 ${className}`}
+      className={`flex h-8 w-8 shrink-0 flex-col items-center justify-end gap-[2px] rounded-[5px] pt-1 transition-colors duration-200 ${
+        active
+          ? "bg-[#F5F53D] text-[#222222]"
+          : "bg-[var(--grey-H0,#F0F0F0)] text-[rgba(132,132,132,0.6)] hover:bg-[#F5F53D] hover:text-[#222222]"
+      } ${className}`}
       {...props}
     >
       <svg
@@ -103,13 +107,9 @@ export function ProfileIconButton({
         className="aspect-square shrink-0"
         aria-hidden
       >
-        <circle cx="6" cy="6" r="6" fill="#848484" fillOpacity="0.6" />
+        <circle cx="6" cy="6" r="6" fill="currentColor" />
       </svg>
-      <span
-        className="h-3 w-6 shrink-0 rounded-t-[8px]"
-        style={{ backgroundColor: PROFILE_ICON_MUTED }}
-        aria-hidden
-      />
+      <span className="h-3 w-6 shrink-0 rounded-t-[8px] bg-current" aria-hidden />
     </button>
   );
 }

@@ -31,8 +31,12 @@ import { useIdeaveAuth } from "@/components/reference-prototype/useIdeaveAuth";
 import { BoardCanvasCard, type BoardCanvasItem } from "@/components/reference-prototype/BoardCanvasCard";
 import {
   BOARD_TEXT_FONT_SIZE,
+  BOARD_TEXT_PAD_X,
+  DEFAULT_BOARD_TEXT_STYLE,
   measureBoardTextBox,
+  type BoardTextStyle,
 } from "@/components/reference-prototype/boardTextSize";
+import { TextSettingsPopover, TextToolIcon } from "@/components/reference-prototype/BoardTextTool";
 import { applyBoardResize, type ResizeEdge } from "@/components/reference-prototype/boardResize";
 import {
   BoardStrokeLayer,
@@ -1626,6 +1630,14 @@ export function ReferencePrototypePage() {
   const boardEraserCursorRef = useRef<HTMLDivElement | null>(null);
   /** 지우기 직전 획 목록(Ctrl+Z로 되돌림) */
   const boardEraseUndoRef = useRef<BoardStroke[][]>([]);
+  // ── 텍스트 도구(펜·지우개와 동시에 켜지지 않는다): 켜고 캔버스를 누른 자리에 글 상자를 놓는다 ──
+  const [boardTextMode, setBoardTextMode] = useState(false);
+  const [boardTextPopoverOpen, setBoardTextPopoverOpen] = useState(false);
+  const [boardTextStyle, setBoardTextStyle] = useState<BoardTextStyle>(DEFAULT_BOARD_TEXT_STYLE);
+  /** 방금 놓은 글 상자: 바로 입력할 수 있게 편집 상태로 연다 */
+  const [boardAutoEditId, setBoardAutoEditId] = useState<string | null>(null);
+  const boardTextModeRef = useRef(false);
+  const boardTextButtonRef = useRef<HTMLButtonElement | null>(null);
   // 끌어서 고른 펜 획(Delete로 지운다)
   const [boardSelectedStrokeIds, setBoardSelectedStrokeIds] = useState<Set<string>>(() => new Set());
   const boardSelectedStrokeIdsRef = useRef<Set<string>>(boardSelectedStrokeIds);
@@ -3492,6 +3504,10 @@ export function ReferencePrototypePage() {
   }, [boardStrokes, sessionReady]);
 
   useEffect(() => {
+    boardTextModeRef.current = boardTextMode;
+  }, [boardTextMode]);
+
+  useEffect(() => {
     boardPenModeRef.current = boardPenMode;
     boardEraserModeRef.current = boardEraserMode;
     if (boardPenMode || boardEraserMode) {
@@ -4153,12 +4169,13 @@ export function ReferencePrototypePage() {
   }, []);
 
   const handleBoardTextChange = useCallback((id: string, text: string) => {
-    const size = measureBoardTextBox(text, BOARD_TEXT_FONT_SIZE);
     setBoardItems((prev) => {
       const next = prev.map((item) => {
         if (item.id !== id) {
           return item;
         }
+        const fontSize = item.textStyle?.size ?? BOARD_TEXT_FONT_SIZE;
+        const size = measureBoardTextBox(text, fontSize, item.textStyle);
         const merged = {
           ...item,
           text,
@@ -4166,12 +4183,33 @@ export function ReferencePrototypePage() {
           height: size.height,
           baseWidth: size.width,
           baseHeight: size.height,
-          initialFontSize: BOARD_TEXT_FONT_SIZE,
+          initialFontSize: fontSize,
         };
         const pos = clampBoardItemRect(merged.x, merged.y, merged.width, merged.height);
         return { ...merged, x: pos.x, y: pos.y };
       });
       boardItemsRef.current = next;
+      return next;
+    });
+  }, []);
+
+  // 글 상자에서 빠져나올 때 비어 있으면 치운다(텍스트 도구로 눌렀다가 아무것도 안 쓴 경우).
+  const handleBoardTextEditEnd = useCallback((id: string, text: string) => {
+    setBoardAutoEditId((current) => (current === id ? null : current));
+    if (text.trim()) {
+      return;
+    }
+    setBoardItems((prev) => {
+      const next = prev.filter((item) => item.id !== id);
+      boardItemsRef.current = next;
+      return next;
+    });
+    setBoardSelectedIds((prev) => {
+      if (!prev.has(id)) {
+        return prev;
+      }
+      const next = new Set(prev);
+      next.delete(id);
       return next;
     });
   }, []);
@@ -4526,11 +4564,13 @@ export function ReferencePrototypePage() {
         return;
       }
 
-      if (boardPenModeRef.current || boardEraserModeRef.current) {
+      if (boardPenModeRef.current || boardEraserModeRef.current || boardTextModeRef.current) {
         setBoardPenMode(false);
         setBoardPenPopoverOpen(false);
         setBoardEraserMode(false);
         setBoardEraserPopoverOpen(false);
+        setBoardTextMode(false);
+        setBoardTextPopoverOpen(false);
         return;
       }
 
@@ -5075,30 +5115,57 @@ export function ReferencePrototypePage() {
     window.addEventListener("mouseup", up);
   };
 
-  const addCustomTextToBoard = () => {
+  // 텍스트 도구를 켠 채 캔버스를 누르면, 그 자리에 빈 글 상자를 놓고 바로 입력하게 한다.
+  const placeBoardTextAt = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (event.button === 1 || (event.button === 0 && boardSpacePressedRef.current)) {
+      startBoardPan(event);
+      return;
+    }
+    if (event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    const el = boardCanvasRef.current;
+    if (!el) {
+      return;
+    }
+    const pan = boardViewPanRef.current;
+    const point = clientToBoardPoint(event.clientX, event.clientY, el, pan.x, pan.y, boardViewScaleRef.current);
+    const style = boardTextStyle;
+    const size = measureBoardTextBox("", style.size, style);
+    // 누른 자리가 글 상자의 첫 글자 자리(왼쪽 여백만큼 비켜서, 세로는 가운데)가 되게 놓는다.
+    const origin = clampBoardItemRect(
+      point.x - BOARD_TEXT_PAD_X / 2,
+      point.y - size.height / 2,
+      size.width,
+      size.height,
+    );
     const nextId = `board-${idRef.current++}`;
-    const text = BOARD_TEXT_PLACEHOLDER;
-    const size = measureBoardTextBox(text);
-    const stackIndex = boardStackOffsetRef.current++;
-    const origin = clampBoardItemRect(24 + stackIndex * 32, 24 + stackIndex * 32, size.width, size.height);
     setBoardItems((prev) => [
       ...prev,
       {
         id: nextId,
         refId: nextId,
         type: "text",
-        text,
+        text: "",
+        textStyle: { ...style },
         lockAspectRatio: false,
         baseWidth: size.width,
         baseHeight: size.height,
-        initialFontSize: BOARD_TEXT_FONT_SIZE,
+        initialFontSize: style.size,
         x: origin.x,
         y: origin.y,
         width: size.width,
         height: size.height,
       },
     ]);
-    setBoardOpen(true);
+    setBoardSelectedIds(new Set([nextId]));
+    setBoardSelectedStrokeIds(new Set());
+    setBoardAutoEditId(nextId);
+    // 상자를 놓으면 도구를 끈다(덮개가 사라져야 상자 안을 눌러 고칠 수 있다).
+    setBoardTextMode(false);
+    setBoardTextPopoverOpen(false);
   };
 
   // 인덱스 탭을 어디에 붙일지: 열려 있는(또는 닫히는 중인) 패널 안 → 함께 밀려 나오고 들어간다.
@@ -5815,6 +5882,8 @@ export function ReferencePrototypePage() {
                           onGestureEnd={commitBoardItems}
                           onTextChange={handleBoardTextChange}
                           onOpenImage={openCanvasImageDetail}
+                          autoEdit={boardAutoEditId === item.id}
+                          onEditEnd={handleBoardTextEditEnd}
                         />
                       ))}
                     </div>
@@ -5847,6 +5916,24 @@ export function ReferencePrototypePage() {
                         style={{ width: boardEraserSize, height: boardEraserSize, display: "none" }}
                       />
                     </div>
+                  ) : null}
+                  {boardTextMode ? (
+                    // 텍스트 도구를 켠 동안 캔버스 전체를 덮는 투명 막: 커서는 글자 입력(I) 모양, 누른 자리에 글 상자를 놓는다.
+                    <div
+                      aria-hidden
+                      onMouseDown={placeBoardTextAt}
+                      className="absolute inset-0 z-30"
+                      style={{ cursor: "text" }}
+                    />
+                  ) : null}
+                  {boardTextMode && boardTextPopoverOpen ? (
+                    <TextSettingsPopover
+                      settings={boardTextStyle}
+                      onChange={setBoardTextStyle}
+                      onClose={() => setBoardTextPopoverOpen(false)}
+                      anchorRef={boardTextButtonRef}
+                      boundsRef={boardCanvasRef}
+                    />
                   ) : null}
                   {boardEraserMode && boardEraserPopoverOpen ? (
                     <EraserSettingsPopover
@@ -5888,7 +5975,7 @@ export function ReferencePrototypePage() {
                             : "border-[#E5E5E5] bg-[#F0F0F0] font-[family-name:var(--font-pretendard)] text-[14px] font-medium text-[#848484]"
                       } disabled:cursor-not-allowed`}
                     >
-                      {boardKeywordLoading ? "공통 키워드 추출중···" : "공통 키워드 추출하기"}
+                      {boardKeywordLoading ? "키워드 추출중···" : "키워드 추출하기"}
                     </button>
                     <div className="flex h-8 shrink-0 items-center gap-3">
                         {/* 펜: 끄기 → 켜기+설정 열기 / 켠 상태에서 설정이 닫혀 있으면 열기 / 열려 있으면 펜 끄기 */}
@@ -5902,6 +5989,8 @@ export function ReferencePrototypePage() {
                               setBoardPenPopoverOpen(true);
                               setBoardEraserMode(false);
                               setBoardEraserPopoverOpen(false);
+                              setBoardTextMode(false);
+                              setBoardTextPopoverOpen(false);
                               setBoardSelectedIds(new Set());
                               return;
                             }
@@ -5930,6 +6019,8 @@ export function ReferencePrototypePage() {
                               setBoardEraserPopoverOpen(true);
                               setBoardPenMode(false);
                               setBoardPenPopoverOpen(false);
+                              setBoardTextMode(false);
+                              setBoardTextPopoverOpen(false);
                               setBoardSelectedIds(new Set());
                               return;
                             }
@@ -5947,13 +6038,35 @@ export function ReferencePrototypePage() {
                         >
                           <EraserIcon active={boardEraserMode} />
                         </button>
+                        {/* 텍스트: 펜과 같은 방식(끄기 → 켜기+설정 / 설정 닫힘 → 열기 / 열림 → 끄기). 켠 뒤 캔버스를 누른 자리에 글 상자 */}
                         <button
                           type="button"
-                          onClick={addCustomTextToBoard}
-                          className="flex h-8 w-8 items-center justify-center p-0 transition-opacity hover:opacity-70"
-                          aria-label="텍스트 추가"
+                          data-text-toggle
+                          ref={boardTextButtonRef}
+                          onClick={() => {
+                            if (!boardTextMode) {
+                              setBoardTextMode(true);
+                              setBoardTextPopoverOpen(true);
+                              setBoardPenMode(false);
+                              setBoardPenPopoverOpen(false);
+                              setBoardEraserMode(false);
+                              setBoardEraserPopoverOpen(false);
+                              setBoardSelectedIds(new Set());
+                              return;
+                            }
+                            if (!boardTextPopoverOpen) {
+                              setBoardTextPopoverOpen(true);
+                              return;
+                            }
+                            setBoardTextMode(false);
+                            setBoardTextPopoverOpen(false);
+                          }}
+                          aria-pressed={boardTextMode}
+                          aria-label="텍스트"
+                          title="텍스트 (캔버스를 눌러 입력 · Esc로 끄기)"
+                          className="flex h-8 w-8 items-center justify-center p-0 transition-opacity hover:opacity-80"
                         >
-                          <img src="/canvas-type.png" alt="" className="h-5 w-5 shrink-0 object-contain" />
+                          <TextToolIcon active={boardTextMode} />
                         </button>
                         <button
                           type="button"
