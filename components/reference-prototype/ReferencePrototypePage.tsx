@@ -38,10 +38,14 @@ import {
 } from "@/components/reference-prototype/boardTextSize";
 import { TextSettingsPopover, TextToolIcon } from "@/components/reference-prototype/BoardTextTool";
 import {
+  getAccountSyncProblem,
   getSavedProject,
+  listSavedProjects,
   newProjectId,
   pushProjectToAccount,
   saveProjectCanvas,
+  syncProjectsWithAccount,
+  type SavedProject,
 } from "@/components/reference-prototype/projectArchive";
 import { applyBoardResize, type ResizeEdge } from "@/components/reference-prototype/boardResize";
 import {
@@ -1570,6 +1574,9 @@ export function ReferencePrototypePage() {
   const projectRef = useRef<ProjectContext | null>(null);
   /** 로그인한 계정 id(프로젝트 캔버스를 계정에도 저장할 때 쓴다) */
   const authUserIdRef = useRef<string | null>(null);
+  /** 마이페이지 '프로젝트'·'엘리먼트'에 보여 줄 보관함(로그인 계정과 합친 것) */
+  const [savedProjects, setSavedProjects] = useState<SavedProject[]>([]);
+  const [accountSyncProblem, setAccountSyncProblem] = useState<string | null>(null);
   /** 오른쪽 위 프로필 아이콘으로 여는 마이페이지(탐색 그리드 자리에 대신 그린다). */
   const [myPageOpen, setMyPageOpen] = useState(false);
   /** IDEAVE 로그인(Supabase). 로그인·가입은 /login 화면에서 한다. */
@@ -3605,6 +3612,31 @@ export function ReferencePrototypePage() {
     authUserIdRef.current = authUserId;
   }, [authUserId]);
 
+  // 보관함을 다시 읽고, 로그인해 있으면 계정과 합친다(이 브라우저에만 있던 프로젝트는 계정으로 올라간다).
+  const refreshSavedProjects = useCallback(async () => {
+    const userId = authUserIdRef.current;
+    setSavedProjects(listSavedProjects(userId));
+    if (!userId) {
+      return;
+    }
+    const merged = await syncProjectsWithAccount(userId);
+    if (authUserIdRef.current === userId) {
+      setSavedProjects(merged);
+      setAccountSyncProblem(getAccountSyncProblem());
+    }
+  }, []);
+
+  // 로그인하면(또는 새로고침 뒤 로그인 상태가 확인되면) 바로 한 번 맞춘다.
+  useEffect(() => {
+    if (!sessionReady || !authUserId) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void refreshSavedProjects();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [authUserId, sessionReady, refreshSavedProjects]);
+
   useEffect(() => {
     projectRef.current = project;
     if (!sessionReady || !project) {
@@ -3941,11 +3973,12 @@ export function ReferencePrototypePage() {
 
   // 마이페이지: 탐색 홈 상태로 되돌린 뒤(검색·상세 닫기) 그리드 자리에 마이페이지를 그린다.
   const openMyPage = useCallback(() => {
-    // 프로젝트 목록에 지금 캔버스가 바로 보이도록 먼저 저장한다.
+    // 프로젝트 목록에 지금 캔버스가 바로 보이도록 먼저 저장한 뒤, 계정과 맞춘 목록을 읽는다.
     saveCurrentProjectNow();
+    void refreshSavedProjects();
     goToExploreHome();
     setMyPageOpen(true);
-  }, [goToExploreHome, saveCurrentProjectNow]);
+  }, [goToExploreHome, saveCurrentProjectNow, refreshSavedProjects]);
 
   // 마이페이지에서 카드를 열거나 검색·태그를 고르면 탐색 화면으로 돌아간다(값이 바뀐 그 렌더에서 바로 반영).
   const myPageExitSignal = `${selectedId}${debouncedSearch.trim()}${badgeFilterTag ?? ""}`;
@@ -3987,8 +4020,26 @@ export function ReferencePrototypePage() {
       );
     });
     uploadedItems.forEach(push);
+    // 다른 프로젝트(다른 기기에서 만든 것 포함) 캔버스에 담은 것도 엘리먼트로 모은다.
+    savedProjects.forEach((saved) => {
+      if (saved.id === project?.id) {
+        return;
+      }
+      saved.board.forEach((card) => {
+        push(
+          byId.get(card.refId) ?? {
+            id: card.refId,
+            type: card.type,
+            ratio: `${Math.max(1, Math.round(card.baseWidth ?? card.width))} / ${Math.max(1, Math.round(card.baseHeight ?? card.height))}`,
+            imageUrl: card.imageUrl,
+            textLabel: card.text,
+            textCategory: card.textCategory,
+          },
+        );
+      });
+    });
     return result;
-  }, [myPageOpen, detailCatalog, boardItems, uploadedItems]);
+  }, [myPageOpen, detailCatalog, boardItems, uploadedItems, savedProjects, project?.id]);
   const [detailChromePad, setDetailChromePad] = useState(56);
 
   useLayoutEffect(() => {
@@ -5755,6 +5806,8 @@ export function ReferencePrototypePage() {
               elements={myPageElements}
               project={project ? { ...project, keywords: splitProjectKeywords(project.goal) } : null}
               onOpenSavedProject={openSavedProject}
+              savedProjects={savedProjects}
+              accountSyncProblem={auth.account ? accountSyncProblem : null}
               getItemKey={getExploreGridItemKey}
               renderItem={renderExploreGridItem}
               columnCountOverride={gridColumnOverride}

@@ -142,8 +142,19 @@ export function saveProjectCanvas(
 
 // ── 계정 저장(Supabase) ──
 const TABLE = "project_canvases";
-/** 표가 아직 없거나(SQL 미실행) 권한이 없으면, 이번 방문 동안은 다시 시도하지 않는다. */
-let accountSyncDisabled = false;
+/** 표가 없거나(SQL 실행 전) 권한 오류면 잠시 쉬었다가 다시 시도한다(SQL을 실행하면 새로고침 없이도 이어진다). */
+const RETRY_AFTER_MS = 30_000;
+let accountSyncRetryAt = 0;
+/** 마지막 계정 저장·불러오기 문제(마이페이지에 짧게 알린다). 성공하면 지운다. */
+let accountSyncProblem: string | null = null;
+
+export function getAccountSyncProblem(): string | null {
+  return accountSyncProblem;
+}
+
+function accountSyncPaused(): boolean {
+  return Date.now() < accountSyncRetryAt;
+}
 
 type ProjectRow = {
   id: string;
@@ -155,22 +166,25 @@ type ProjectRow = {
   updated_at: string;
 };
 
-function disableOnMissingTable(error: { code?: string; message?: string } | null): boolean {
+/** 오류면 true. 표 없음·권한 오류는 잠시 쉬고, 문제를 기록해 둔다. */
+function noteSyncError(error: { code?: string; message?: string } | null): boolean {
   if (!error) {
+    accountSyncProblem = null;
     return false;
   }
   // 42P01: 표 없음, PGRST205: API가 표를 못 찾음, 42501: 권한 없음
   if (error.code === "42P01" || error.code === "PGRST205" || error.code === "42501") {
-    accountSyncDisabled = true;
-    console.warn("[IDEAVE] 계정 캔버스 저장 표(project_canvases)가 없어 이 브라우저에만 저장합니다.");
+    accountSyncRetryAt = Date.now() + RETRY_AFTER_MS;
   }
+  accountSyncProblem = error.code ? `${error.code}` : "network";
+  console.warn("[IDEAVE] 계정에 프로젝트 캔버스를 저장하지 못했어요:", error.code, error.message);
   return true;
 }
 
 /** 한 프로젝트를 계정에 올린다(같은 id면 덮어쓴다). 실패해도 브라우저 저장은 그대로라 조용히 넘어간다. */
 export async function pushProjectToAccount(userId: string, project: SavedProject): Promise<void> {
   const supabase = getSupabaseBrowser();
-  if (!supabase || accountSyncDisabled) {
+  if (!supabase || accountSyncPaused()) {
     return;
   }
   const { error } = await supabase.from(TABLE).upsert(
@@ -186,7 +200,7 @@ export async function pushProjectToAccount(userId: string, project: SavedProject
     },
     { onConflict: "user_id,id" },
   );
-  disableOnMissingTable(error);
+  noteSyncError(error);
 }
 
 /**
@@ -195,7 +209,7 @@ export async function pushProjectToAccount(userId: string, project: SavedProject
  */
 export async function syncProjectsWithAccount(userId: string): Promise<SavedProject[]> {
   const supabase = getSupabaseBrowser();
-  if (!supabase || accountSyncDisabled) {
+  if (!supabase || accountSyncPaused()) {
     return listSavedProjects(userId);
   }
   const { data, error } = await supabase
@@ -204,7 +218,7 @@ export async function syncProjectsWithAccount(userId: string): Promise<SavedProj
     .eq("user_id", userId)
     .order("updated_at", { ascending: false })
     .limit(MAX_PROJECTS);
-  if (disableOnMissingTable(error) || !data) {
+  if (noteSyncError(error) || !data) {
     return listSavedProjects(userId);
   }
 

@@ -3,11 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ExploreReferenceGrid } from "@/components/reference-prototype/ExploreReferenceGrid";
 import type { ReferenceItem } from "@/components/reference-prototype/data";
-import {
-  listSavedProjects,
-  syncProjectsWithAccount,
-  type SavedProject,
-} from "@/components/reference-prototype/projectArchive";
+import type { SavedProject } from "@/components/reference-prototype/projectArchive";
 
 /** 마이페이지 프로필(로그인이 없어 이 브라우저에 저장한다). */
 export type MyProfile = {
@@ -128,6 +124,10 @@ type MyPageProps = {
   onOpenProject: () => void;
   /** 보관함에 저장된 프로젝트를 고르면: 그 프로젝트와 당시 캔버스를 다시 불러온다 */
   onOpenSavedProject: (id: string) => void;
+  /** 보관함 프로젝트(로그인 계정과 합친 것, 최근 것부터) */
+  savedProjects: SavedProject[];
+  /** 계정 저장·불러오기에 문제가 있으면 그 코드(없으면 null) */
+  accountSyncProblem?: string | null;
   /** 로그인한 IDEAVE 계정. 있으면 아이디는 계정 것을, 이름은 직접 바꾸지 않았을 때 계정 것을 보여 준다. */
   account?: { userId?: string; handle: string | null; name: string | null } | null;
 };
@@ -140,29 +140,13 @@ export function MyPage({
   columnCountOverride,
   onOpenProject,
   onOpenSavedProject,
+  savedProjects,
+  accountSyncProblem = null,
   account = null,
 }: MyPageProps) {
   // 마이페이지는 아이콘을 누른 뒤에만 그려지므로(서버 렌더 없음) 저장된 프로필을 바로 읽는다.
   const [profile, setProfile] = useState<MyProfile>(readProfile);
   const [tab, setTab] = useState<MyPageTab>("elements");
-  // 열 때마다 보관함을 읽는다(열기 직전에 지금 프로젝트 캔버스를 저장해 둔다).
-  // 로그인 계정이 있으면 계정에 저장된 프로젝트(다른 기기에서 만든 것)도 받아 합친다.
-  const userId = account?.userId ?? null;
-  const [savedProjects, setSavedProjects] = useState<SavedProject[]>(() => listSavedProjects(userId));
-  useEffect(() => {
-    if (!userId) {
-      return;
-    }
-    let alive = true;
-    void syncProjectsWithAccount(userId).then((projects) => {
-      if (alive) {
-        setSavedProjects(projects);
-      }
-    });
-    return () => {
-      alive = false;
-    };
-  }, [userId]);
   const [editing, setEditing] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
   const shareTimerRef = useRef<number | null>(null);
@@ -279,6 +263,11 @@ export function MyPage({
           )
         ) : null}
 
+        {tab === "projects" && accountSyncProblem ? (
+          <p className="mb-5 text-[13px] text-[#848484]">
+            계정에 저장하지 못해 이 브라우저에만 보관 중이에요 (오류 {accountSyncProblem}). 잠시 뒤 다시 시도해요.
+          </p>
+        ) : null}
         {tab === "projects" ? (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-10">
             {savedProjects.map((saved) => (
