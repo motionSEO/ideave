@@ -241,3 +241,12 @@ html[data-theme="dark"] [data-mypage-share] {
   background-color: #f5f53d;
   color: #222222;
 }
+
+/* 프로필 메뉴 '화면 모드' 작은 토글: 고른 칸은 라임, 안 고른 칸 hover는 밝은 글자 */
+html[data-theme="dark"] [role="menu"] [role="menuitemradio"][aria-checked="true"] {
+  background-color: #f5f53d;
+  color: #222222;
+}
+html[data-theme="dark"] [role="menu"] [role="menuitemradio"][aria-checked="false"]:hover {
+  color: var(--d-text);
+}

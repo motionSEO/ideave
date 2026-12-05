@@ -134,10 +134,10 @@ export function ProfileMenu({
       {open ? (
         <div
           role="menu"
-          className="absolute right-0 top-[calc(100%+8px)] z-[60] w-[200px] rounded-[10px] bg-white p-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.16),0_2px_6px_rgba(0,0,0,0.06)]"
+          className="absolute right-0 top-[calc(100%+8px)] z-[60] w-[232px] rounded-[10px] bg-white p-1.5 font-[family-name:var(--font-pretendard)] shadow-[0_12px_32px_rgba(0,0,0,0.16),0_2px_6px_rgba(0,0,0,0.06)]"
         >
           {signedIn ? (
-            <p className="truncate px-2.5 pb-1.5 pt-1 font-[family-name:var(--font-pretendard)] text-[12px] font-medium text-[#848484]">
+            <p className="truncate px-2.5 pb-2 pt-1 text-[12px] font-medium text-[#848484]">
               {accountHandle ? `@${accountHandle}` : "로그인됨"}
             </p>
           ) : (
@@ -148,7 +148,7 @@ export function ProfileMenu({
                 setOpen(false);
                 onLogin();
               }}
-              className="flex w-full items-center rounded-[6px] px-2.5 py-[9px] text-left font-[family-name:var(--font-pretendard)] text-[13px] font-semibold text-[#222222] transition-colors hover:bg-[#F3F3F3]"
+              className="mb-1 flex w-full items-center rounded-[6px] px-2.5 py-2 text-left text-[13px] font-semibold text-[#222222] transition-colors hover:bg-[#F3F3F3]"
             >
               로그인 · 가입
             </button>
@@ -160,38 +160,44 @@ export function ProfileMenu({
               setOpen(false);
               onCreate();
             }}
-            className="flex w-full items-center gap-2.5 rounded-[6px] px-2.5 py-[9px] text-left font-[family-name:var(--font-pretendard)] text-[13px] font-medium text-[#222222] transition-colors hover:bg-[#F3F3F3]"
+            className="group/create flex w-full items-center gap-3 rounded-[8px] bg-[#F5F53D] p-2.5 text-left transition-colors hover:bg-[color-mix(in_srgb,#FFFFFF_25%,#F5F53D)]"
           >
-            <svg width={16} height={16} viewBox="0 0 16 16" fill="none" aria-hidden>
-              <path d="M8 2v12M2 8h12" stroke="#222222" strokeWidth={1.6} />
-            </svg>
-            만들기
-            <span className="ml-auto text-[11px] font-normal text-[#9A9A9A]">레퍼런스 업로드</span>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[6px] bg-[#222222] transition-transform group-hover/create:rotate-90">
+              <svg width={16} height={16} viewBox="0 0 16 16" fill="none" aria-hidden>
+                <path d="M8 2v12M2 8h12" stroke="#FFFFFF" strokeWidth={2} />
+              </svg>
+            </span>
+            <span className="flex min-w-0 flex-col">
+              <span className="text-[15px] font-bold leading-tight text-[#222222]">만들기</span>
+              <span className="mt-0.5 text-[12px] font-medium leading-tight text-[#222222] opacity-60">
+                레퍼런스 업로드
+              </span>
+            </span>
           </button>
-          <hr className="mx-0.5 my-1 border-0 border-t border-[#E5E5E5]" />
-          <p className="px-2.5 pb-1 pt-1.5 font-[family-name:var(--font-pretendard)] text-[11px] font-semibold tracking-[0.06em] text-[#9A9A9A]">
-            화면 모드
-          </p>
-          <div className="flex gap-1 px-1 pb-1">
-            {(
-              [
-                { id: "light", label: "화이트" },
-                { id: "dark", label: "다크" },
-              ] as const
-            ).map((mode) => (
-              <button
-                key={mode.id}
-                type="button"
-                role="menuitemradio"
-                aria-checked={theme === mode.id}
-                onClick={() => applyTheme(mode.id)}
-                className={`flex flex-1 items-center justify-center rounded-[6px] px-1.5 py-2 font-[family-name:var(--font-pretendard)] text-[12px] font-medium ${
-                  theme === mode.id ? "bg-[#F5F53D] text-[#222222]" : "bg-[#F3F3F3] text-[#222222]"
-                }`}
-              >
-                {mode.label}
-              </button>
-            ))}
+          <hr className="mx-0.5 mb-1 mt-1.5 border-0 border-t border-[#E5E5E5]" />
+          <div className="flex items-center justify-between px-2.5 py-1.5">
+            <span className="text-[12px] font-medium text-[#848484]">화면 모드</span>
+            <div className="flex rounded-full border border-[#E5E5E5] p-0.5" role="group" aria-label="화면 모드">
+              {(
+                [
+                  { id: "light", label: "화이트" },
+                  { id: "dark", label: "다크" },
+                ] as const
+              ).map((mode) => (
+                <button
+                  key={mode.id}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={theme === mode.id}
+                  onClick={() => applyTheme(mode.id)}
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                    theme === mode.id ? "bg-[#222222] text-white" : "text-[#9A9A9A] hover:text-[#222222]"
+                  }`}
+                >
+                  {mode.label}
+                </button>
+              ))}
+            </div>
           </div>
           {signedIn ? (
             <>
@@ -203,7 +209,7 @@ export function ProfileMenu({
                   setOpen(false);
                   onLogout();
                 }}
-                className="flex w-full items-center rounded-[6px] px-2.5 py-[9px] text-left font-[family-name:var(--font-pretendard)] text-[13px] font-medium text-[#848484] transition-colors hover:bg-[#F3F3F3] hover:text-[#222222]"
+                className="flex w-full items-center rounded-[6px] px-2.5 py-2 text-left text-[13px] font-medium text-[#848484] transition-colors hover:bg-[#F3F3F3] hover:text-[#222222]"
               >
                 로그아웃
               </button>

@@ -11,7 +11,6 @@ import {
 import {
   checkHandleAvailability,
   type IdeaveAuth,
-  type SocialProvider,
 } from "@/components/reference-prototype/useIdeaveAuth";
 
 /** 로그인 · 가입 · (소셜로 처음 들어왔을 때) 아이디 정하기 — 시안 L-1, /login 전용 화면 */
@@ -274,12 +273,11 @@ export function AuthScreen({ auth, onDone }: { auth: IdeaveAuth; onDone: () => v
     }
   };
 
-  const social = async (provider: SocialProvider) => {
+  // 간편 로그인은 버튼만 두고 아직 연결하지 않았다. 누르면 안내만 띄운다.
+  const [socialNotice, setSocialNotice] = useState(false);
+  const social = () => {
     setError(null);
-    const result = await auth.signInWithProvider(provider);
-    if (!result.ok) {
-      setError(result.message);
-    }
+    setSocialNotice(true);
   };
 
   const title = mode === "login" ? "로그인" : mode === "signup" ? "가입하기" : "아이디 정하기";
@@ -412,7 +410,7 @@ export function AuthScreen({ auth, onDone }: { auth: IdeaveAuth; onDone: () => v
             <div className="flex justify-center gap-3.5">
               <button
                 type="button"
-                onClick={() => void social("google")}
+                onClick={social}
                 aria-label="Google로 계속하기"
                 title="Google"
                 className={`${SOCIAL_BASE} border border-[#DADCE0] bg-white`}
@@ -421,7 +419,7 @@ export function AuthScreen({ auth, onDone }: { auth: IdeaveAuth; onDone: () => v
               </button>
               <button
                 type="button"
-                onClick={() => void social("kakao")}
+                onClick={social}
                 aria-label="카카오로 계속하기"
                 title="카카오"
                 className={`${SOCIAL_BASE} bg-[#FEE500]`}
@@ -430,14 +428,17 @@ export function AuthScreen({ auth, onDone }: { auth: IdeaveAuth; onDone: () => v
               </button>
               <button
                 type="button"
-                disabled
-                aria-label="네이버로 계속하기 (준비 중)"
-                title="네이버 (준비 중)"
-                className={`${SOCIAL_BASE} bg-[#80E2AC]`}
+                onClick={social}
+                aria-label="네이버로 계속하기"
+                title="네이버"
+                className={`${SOCIAL_BASE} bg-[#03C75A]`}
               >
                 <NaverMark />
               </button>
             </div>
+            {socialNotice ? (
+              <p className="mt-3 text-center text-[12px] text-[#848484]">간편 로그인은 준비 중이에요. 아이디로 {mode === "login" ? "로그인" : "가입"}해 주세요.</p>
+            ) : null}
             <p className="mt-[22px] text-center text-[13px] text-[#848484]">
               {mode === "login" ? "아직 계정이 없나요? " : "이미 계정이 있나요? "}
               <button

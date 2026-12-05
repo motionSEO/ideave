@@ -3213,8 +3213,6 @@ export function ReferencePrototypePage() {
     }
 
     let restoredProject = false;
-    // 새로고침 때 캔버스가 다시 열리는지. 열리면 프로젝트 등록 창은 자동으로 띄우지 않는다(두 패널이 겹쳐 그리드가 찌그러지던 문제).
-    let restoredBoardOpen = false;
     if (savedProject) {
       try {
         const parsed = JSON.parse(savedProject) as { name?: string; goal?: string };
@@ -3236,10 +3234,8 @@ export function ReferencePrototypePage() {
         const session = JSON.parse(savedSession) as Partial<IdeaveCanvasWorkspaceState>;
         if (typeof session.boardOpen === "boolean") {
           setBoardOpen(session.boardOpen);
-          restoredBoardOpen = session.boardOpen;
         } else if (restoredBoard.length > 0) {
           setBoardOpen(true);
-          restoredBoardOpen = true;
         }
         if (typeof session.query === "string") {
           const restoredQuery = session.query;
@@ -3311,7 +3307,6 @@ export function ReferencePrototypePage() {
       }
     } else if (restoredBoard.length > 0) {
       setBoardOpen(true);
-      restoredBoardOpen = true;
     }
 
     if (restoredBoard.length > 0) {
@@ -3356,10 +3351,7 @@ export function ReferencePrototypePage() {
       setDriveCatalogReady(true);
     }
 
-    if (!restoredProject && !restoredBoardOpen) {
-      setProjectModalOpen(true);
-    }
-
+    // 처음 들어오면 프로젝트 등록 창을 띄우지 않고 레퍼런스 그리드부터 보여 준다(창은 인덱스 탭으로 연다).
     setSessionReady(true);
     // Restore project, canvas, explore query, and open panels for the same tab session.
     // eslint-disable-next-line react-hooks/exhaustive-deps
