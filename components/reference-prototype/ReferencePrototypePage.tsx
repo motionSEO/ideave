@@ -40,6 +40,7 @@ import { TextSettingsPopover, TextToolIcon } from "@/components/reference-protot
 import {
   getSavedProject,
   newProjectId,
+  pushProjectToAccount,
   saveProjectCanvas,
 } from "@/components/reference-prototype/projectArchive";
 import { applyBoardResize, type ResizeEdge } from "@/components/reference-prototype/boardResize";
@@ -1567,6 +1568,8 @@ export function ReferencePrototypePage() {
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [project, setProject] = useState<ProjectContext | null>(null);
   const projectRef = useRef<ProjectContext | null>(null);
+  /** 로그인한 계정 id(프로젝트 캔버스를 계정에도 저장할 때 쓴다) */
+  const authUserIdRef = useRef<string | null>(null);
   /** 오른쪽 위 프로필 아이콘으로 여는 마이페이지(탐색 그리드 자리에 대신 그린다). */
   const [myPageOpen, setMyPageOpen] = useState(false);
   /** IDEAVE 로그인(Supabase). 로그인·가입은 /login 화면에서 한다. */
@@ -2316,13 +2319,20 @@ export function ReferencePrototypePage() {
     if (!current) {
       return;
     }
-    saveProjectCanvas({
-      id: current.id,
-      name: current.name,
-      goal: current.goal,
-      board: boardItemsRef.current,
-      strokes: boardStrokesRef.current,
-    });
+    const userId = authUserIdRef.current;
+    const saved = saveProjectCanvas(
+      {
+        id: current.id,
+        name: current.name,
+        goal: current.goal,
+        board: boardItemsRef.current,
+        strokes: boardStrokesRef.current,
+      },
+      userId,
+    );
+    if (userId) {
+      void pushProjectToAccount(userId, saved);
+    }
   }, []);
 
   const handleProjectStart = useCallback((projectName: string, goal: string) => {
@@ -3589,22 +3599,34 @@ export function ReferencePrototypePage() {
   }, [boardStrokes, sessionReady]);
 
   // 등록한 프로젝트가 있으면 캔버스(카드·펜 선)가 바뀔 때마다 잠시 뒤 보관함에 자동 저장한다.
+  // 로그인해 있으면 계정에도 올린다(표가 없거나 실패해도 브라우저 저장은 그대로).
+  const authUserId = auth.account?.userId ?? null;
+  useEffect(() => {
+    authUserIdRef.current = authUserId;
+  }, [authUserId]);
+
   useEffect(() => {
     projectRef.current = project;
     if (!sessionReady || !project) {
       return;
     }
     const timer = window.setTimeout(() => {
-      saveProjectCanvas({
-        id: project.id,
-        name: project.name,
-        goal: project.goal,
-        board: boardItems,
-        strokes: boardStrokes,
-      });
+      const saved = saveProjectCanvas(
+        {
+          id: project.id,
+          name: project.name,
+          goal: project.goal,
+          board: boardItems,
+          strokes: boardStrokes,
+        },
+        authUserId,
+      );
+      if (authUserId) {
+        void pushProjectToAccount(authUserId, saved);
+      }
     }, 800);
     return () => window.clearTimeout(timer);
-  }, [project, boardItems, boardStrokes, sessionReady]);
+  }, [project, boardItems, boardStrokes, sessionReady, authUserId]);
 
   useEffect(() => {
     boardTextModeRef.current = boardTextMode;

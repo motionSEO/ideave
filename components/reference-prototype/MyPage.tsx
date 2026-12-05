@@ -3,7 +3,11 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ExploreReferenceGrid } from "@/components/reference-prototype/ExploreReferenceGrid";
 import type { ReferenceItem } from "@/components/reference-prototype/data";
-import { listSavedProjects, type SavedProject } from "@/components/reference-prototype/projectArchive";
+import {
+  listSavedProjects,
+  syncProjectsWithAccount,
+  type SavedProject,
+} from "@/components/reference-prototype/projectArchive";
 
 /** 마이페이지 프로필(로그인이 없어 이 브라우저에 저장한다). */
 export type MyProfile = {
@@ -125,7 +129,7 @@ type MyPageProps = {
   /** 보관함에 저장된 프로젝트를 고르면: 그 프로젝트와 당시 캔버스를 다시 불러온다 */
   onOpenSavedProject: (id: string) => void;
   /** 로그인한 IDEAVE 계정. 있으면 아이디는 계정 것을, 이름은 직접 바꾸지 않았을 때 계정 것을 보여 준다. */
-  account?: { handle: string | null; name: string | null } | null;
+  account?: { userId?: string; handle: string | null; name: string | null } | null;
 };
 
 export function MyPage({
@@ -142,7 +146,23 @@ export function MyPage({
   const [profile, setProfile] = useState<MyProfile>(readProfile);
   const [tab, setTab] = useState<MyPageTab>("elements");
   // 열 때마다 보관함을 읽는다(열기 직전에 지금 프로젝트 캔버스를 저장해 둔다).
-  const [savedProjects] = useState<SavedProject[]>(listSavedProjects);
+  // 로그인 계정이 있으면 계정에 저장된 프로젝트(다른 기기에서 만든 것)도 받아 합친다.
+  const userId = account?.userId ?? null;
+  const [savedProjects, setSavedProjects] = useState<SavedProject[]>(() => listSavedProjects(userId));
+  useEffect(() => {
+    if (!userId) {
+      return;
+    }
+    let alive = true;
+    void syncProjectsWithAccount(userId).then((projects) => {
+      if (alive) {
+        setSavedProjects(projects);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [userId]);
   const [editing, setEditing] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
   const shareTimerRef = useRef<number | null>(null);

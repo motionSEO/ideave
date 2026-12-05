@@ -1,9 +1,11 @@
 import type { BoardCanvasItem } from "@/components/reference-prototype/BoardCanvasCard";
 import { isBoardStroke, type BoardStroke } from "@/components/reference-prototype/boardPen";
+import { getSupabaseBrowser } from "@/shared/lib/supabaseBrowser";
 
 /**
  * 등록한 프로젝트와 그때 만든 캔버스(카드·펜 선)를 이 브라우저에 모아 둔다.
- * 마이페이지 '프로젝트' 탭에서 골라 캔버스를 다시 불러온다. (프로필처럼 브라우저 저장 — 로그인 계정 동기화는 아직 없음)
+ * 마이페이지 '프로젝트' 탭에서 골라 캔버스를 다시 불러온다.
+ * 로그인해 있으면 계정(Supabase project_canvases 표)에도 올려, 다른 기기에서 로그인해도 같은 캔버스를 연다.
  */
 export type SavedProject = {
   id: string;
@@ -13,6 +15,8 @@ export type SavedProject = {
   updatedAt: number;
   board: BoardCanvasItem[];
   strokes: BoardStroke[];
+  /** 로그인한 채 만든·받은 프로젝트면 그 계정 id. 없으면 로그인 전에 만든 것(처음 로그인하는 계정으로 올라간다) */
+  owner?: string;
 };
 
 const ARCHIVE_KEY = "ideave.projects.v1";
@@ -55,11 +59,11 @@ function sanitize(value: unknown): SavedProject | null {
     updatedAt: typeof raw.updatedAt === "number" ? raw.updatedAt : now,
     board: Array.isArray(raw.board) ? raw.board.filter(isBoardItem) : [],
     strokes: Array.isArray(raw.strokes) ? raw.strokes.filter(isBoardStroke) : [],
+    owner: typeof raw.owner === "string" && raw.owner ? raw.owner : undefined,
   };
 }
 
-/** 저장된 프로젝트 목록(최근에 손댄 것부터). */
-export function listSavedProjects(): SavedProject[] {
+function readAll(): SavedProject[] {
   try {
     const raw = window.localStorage.getItem(ARCHIVE_KEY);
     if (!raw) {
@@ -78,8 +82,18 @@ export function listSavedProjects(): SavedProject[] {
   }
 }
 
+/** 이 사람이 볼 수 있는 프로젝트: 로그인 전에 만든 것 + 지금 계정 것(다른 계정 것은 숨긴다). */
+function visibleTo(project: SavedProject, owner: string | null | undefined): boolean {
+  return !project.owner || project.owner === owner;
+}
+
+/** 저장된 프로젝트 목록(최근에 손댄 것부터). owner = 지금 로그인한 계정 id */
+export function listSavedProjects(owner?: string | null): SavedProject[] {
+  return readAll().filter((project) => visibleTo(project, owner));
+}
+
 export function getSavedProject(id: string): SavedProject | null {
-  return listSavedProjects().find((project) => project.id === id) ?? null;
+  return readAll().find((project) => project.id === id) ?? null;
 }
 
 function writeAll(projects: SavedProject[]) {
@@ -99,14 +113,17 @@ function writeAll(projects: SavedProject[]) {
 }
 
 /** 프로젝트 이름·목표와 지금 캔버스를 저장한다(같은 id면 덮어쓴다). */
-export function saveProjectCanvas(entry: {
-  id: string;
-  name: string;
-  goal: string;
-  board: BoardCanvasItem[];
-  strokes: BoardStroke[];
-}) {
-  const projects = listSavedProjects();
+export function saveProjectCanvas(
+  entry: {
+    id: string;
+    name: string;
+    goal: string;
+    board: BoardCanvasItem[];
+    strokes: BoardStroke[];
+  },
+  owner?: string | null,
+): SavedProject {
+  const projects = readAll();
   const existing = projects.find((project) => project.id === entry.id);
   const now = Date.now();
   const next: SavedProject = {
@@ -117,10 +134,120 @@ export function saveProjectCanvas(entry: {
     updatedAt: now,
     board: entry.board,
     strokes: entry.strokes,
+    owner: owner || existing?.owner,
   };
   writeAll([next, ...projects.filter((project) => project.id !== entry.id)]);
+  return next;
 }
 
-export function deleteSavedProject(id: string) {
-  writeAll(listSavedProjects().filter((project) => project.id !== id));
+// ── 계정 저장(Supabase) ──
+const TABLE = "project_canvases";
+/** 표가 아직 없거나(SQL 미실행) 권한이 없으면, 이번 방문 동안은 다시 시도하지 않는다. */
+let accountSyncDisabled = false;
+
+type ProjectRow = {
+  id: string;
+  name: string;
+  goal: string;
+  board: unknown;
+  strokes: unknown;
+  created_at: string;
+  updated_at: string;
+};
+
+function disableOnMissingTable(error: { code?: string; message?: string } | null): boolean {
+  if (!error) {
+    return false;
+  }
+  // 42P01: 표 없음, PGRST205: API가 표를 못 찾음, 42501: 권한 없음
+  if (error.code === "42P01" || error.code === "PGRST205" || error.code === "42501") {
+    accountSyncDisabled = true;
+    console.warn("[IDEAVE] 계정 캔버스 저장 표(project_canvases)가 없어 이 브라우저에만 저장합니다.");
+  }
+  return true;
+}
+
+/** 한 프로젝트를 계정에 올린다(같은 id면 덮어쓴다). 실패해도 브라우저 저장은 그대로라 조용히 넘어간다. */
+export async function pushProjectToAccount(userId: string, project: SavedProject): Promise<void> {
+  const supabase = getSupabaseBrowser();
+  if (!supabase || accountSyncDisabled) {
+    return;
+  }
+  const { error } = await supabase.from(TABLE).upsert(
+    {
+      user_id: userId,
+      id: project.id,
+      name: project.name,
+      goal: project.goal,
+      board: project.board,
+      strokes: project.strokes,
+      created_at: new Date(project.createdAt).toISOString(),
+      updated_at: new Date(project.updatedAt).toISOString(),
+    },
+    { onConflict: "user_id,id" },
+  );
+  disableOnMissingTable(error);
+}
+
+/**
+ * 계정에 있는 프로젝트를 받아 브라우저 보관함과 합친다(더 최근에 손댄 쪽이 이긴다).
+ * 브라우저에만 있거나 브라우저 쪽이 더 새로운 프로젝트는 계정으로 올린다. 합친 뒤의 목록을 돌려준다.
+ */
+export async function syncProjectsWithAccount(userId: string): Promise<SavedProject[]> {
+  const supabase = getSupabaseBrowser();
+  if (!supabase || accountSyncDisabled) {
+    return listSavedProjects(userId);
+  }
+  const { data, error } = await supabase
+    .from(TABLE)
+    .select("id, name, goal, board, strokes, created_at, updated_at")
+    .eq("user_id", userId)
+    .order("updated_at", { ascending: false })
+    .limit(MAX_PROJECTS);
+  if (disableOnMissingTable(error) || !data) {
+    return listSavedProjects(userId);
+  }
+
+  const local = readAll();
+  const byId = new Map(local.map((project) => [project.id, project]));
+  const remoteIds = new Set<string>();
+  for (const row of data as ProjectRow[]) {
+    const remote = sanitize({
+      id: row.id,
+      name: row.name,
+      goal: row.goal,
+      board: row.board,
+      strokes: row.strokes,
+      createdAt: Date.parse(row.created_at),
+      updatedAt: Date.parse(row.updated_at),
+      owner: userId,
+    });
+    if (!remote) {
+      continue;
+    }
+    remoteIds.add(remote.id);
+    const mine = byId.get(remote.id);
+    if (!mine || remote.updatedAt > mine.updatedAt) {
+      byId.set(remote.id, remote);
+    }
+  }
+
+  const toUpload: SavedProject[] = [];
+  for (const project of byId.values()) {
+    if (!visibleTo(project, userId)) {
+      continue;
+    }
+    const remoteRow = (data as ProjectRow[]).find((row) => row.id === project.id);
+    const remoteTime = remoteRow ? Date.parse(remoteRow.updated_at) : -1;
+    if (!remoteIds.has(project.id) || project.updatedAt > remoteTime) {
+      toUpload.push(project);
+    }
+    // 로그인 전에 만든 프로젝트는 이 계정 것으로 붙인다.
+    if (!project.owner) {
+      byId.set(project.id, { ...project, owner: userId });
+    }
+  }
+  writeAll([...byId.values()].sort((left, right) => right.updatedAt - left.updatedAt));
+  await Promise.all(toUpload.map((project) => pushProjectToAccount(userId, project)));
+  return listSavedProjects(userId);
 }
